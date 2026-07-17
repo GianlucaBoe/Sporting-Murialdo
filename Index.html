@@ -1,0 +1,2869 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sporting Murialdo U10 - Gestione Club</title>
+  
+  <!-- Tailwind CSS per la grafica -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- React e ReactDOM (v18) -->
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+
+  <!-- Babel Standalone per compilare JSX al volo nel browser -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <!-- Libreria per salvare le Match Card come Immagini -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen">
+
+  <div id="root"></div>
+
+  <!-- INIZIALIZZAZIONE CLOUD DATABASE (Firebase v11.6.1) -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInWithCustomToken, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // Configurazione Firebase dinamica dell'ambiente runtime
+    const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {
+      apiKey: "",
+      authDomain: "",
+      projectId: "",
+      storageBucket: "",
+      messagingSenderId: "",
+      appId: ""
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+    // Rendiamo disponibili le librerie Firebase al modulo React di Babel
+    window.FirebaseSDK = {
+      auth,
+      db,
+      appId,
+      signInWithCustomToken,
+      signInAnonymously,
+      onAuthStateChanged,
+      doc,
+      setDoc,
+      onSnapshot
+    };
+  </script>
+
+  <!-- CODICE COMPONENTE APP REACT -->
+  <script type="text/babel">
+    const { useState, useEffect, useMemo, useRef } = React;
+
+    // --- ICONE SVG LUMINOSE PERSONALIZZATE (Sostituiscono lucide-react nel browser) ---
+    const Icons = {
+      Users: ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>,
+      Trophy: ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.45 1-1 1H4v2h16v-2h-5c-.55 0-1-.45-1-1v-2.34"/><path d="M12 2a6 6 0 0 1 6 6v1H6V8a6 6 0 0 1 6-6z"/></svg>,
+      Calendar: ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>,
+      UserPlus: ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="16" y1="11" x2="22" y2="11"/></svg>,
+      Plus: ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={className}><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>,
+      Minus: ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><line x1="5" y1="12" x2="19" y2="12"/></svg>,
+      Trash2: ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>,
+      TrendingUp: ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>,
+      Clock: ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>,
+      Settings: ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>,
+      Award: ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/></svg>,
+      CheckCircle: ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>,
+      X: ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>,
+      MapPin: ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>,
+      Home: ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>,
+      Car: ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>,
+      History: ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><polyline points="3 3 3 8 8 8"/><line x1="12" y1="7" x2="12" y2="12"/><line x1="12" y1="12" x2="16" y2="14"/></svg>,
+      Lock: ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+    };
+
+    function App() {
+      // --- PASSWORD DI ACCESSO RISERVATO ---
+      const CONFIG_PASSWORD = "Sporting2018";
+
+      // --- INIZIALIZZAZIONE ROSTER COMPLETO (26 GIOCATORI) ORDINATO ALFABETICAMENTE ---
+      const initialPlayersList = useMemo(() => {
+        const rawList = [
+          "Enea B.", "Leonardo B.", "Iyad B.", "Youssef B.", "Raffaello C.", 
+          "Liam C.", "Mattia C.", "Gabriel D.", "Bilal F.", "Francesco G.", 
+          "Hamza H.", "Adam J.", "Thomas K.", "Momi", "Edoardo M.", 
+          "Massimo M.", "Fallou N.", "Rayan P.", "Leonardo P.", "Raffaello P.", 
+          "Adam R.", "Matteo S.", "Ludovico V.", "Mido", "Yassen", "Cesare V."
+        ];
+        const sorted = [...rawList].sort((a, b) => a.localeCompare(b, 'it', { sensitivity: 'base' }));
+        
+        return sorted.map((name, index) => ({
+          id: `p_${index + 1}_${Date.now()}`,
+          name,
+          assignedTeam: null,
+          lockedTeam: null,
+          jerseyNumber: '', 
+          isCalledUp: true,
+          calledUpCount: 0,
+          notCalledUpCount: 0
+        }));
+      }, []);
+
+      // --- STATO MULTI-CAMPIONATO DEFAULT ---
+      const defaultChampionshipsState = useMemo(() => [
+        {
+          id: 'c1',
+          name: "Sporting Murialdo U10 - Campionato Autunnale",
+          masterPlayers: initialPlayersList,
+          teams: {
+            team1: {
+              name: 'Squadra Rossa',
+              color: 'bg-red-600',
+              textColor: 'text-red-400',
+              borderColor: 'border-red-700',
+              logistics: {
+                teamsFacing: 'Squadra Rossa vs Stella Azzurra',
+                matchDate: '2026-07-11',
+                matchDayOfWeek: 'Sabato',
+                kickoffTime: '16:00',
+                pitchTime: '15:30',
+                murialdoTime: '14:45',
+                pitchAddress: 'Via dei Pini, 15 - Campo Comunale'
+              }
+            },
+            team2: {
+              name: 'Squadra Blu',
+              color: 'bg-blue-600',
+              textColor: 'text-blue-400',
+              borderColor: 'border-blue-700',
+              logistics: {
+                teamsFacing: 'Squadra Blu vs Virtus Club',
+                matchDate: '2026-07-12',
+                matchDayOfWeek: 'Domenica',
+                kickoffTime: '10:30',
+                pitchTime: '10:00',
+                murialdoTime: '09:15',
+                pitchAddress: 'Via dei Caduti, 12 - Centro Sportivo'
+              }
+            }
+          },
+          matches: [
+            {
+              id: 1,
+              name: 'Partita 1',
+              ourTeamKey: 'team1',
+              opponentName: 'F.C. Real',
+              isHome: true,
+              ourScore: 0,
+              opponentScore: 0,
+              status: 'In Corso',
+              elapsedSeconds: 0,
+              isTimerRunning: false,
+              currentPeriod: 1,
+              periodScores: {
+                1: { us: 0, opp: 0 },
+                2: { us: 0, opp: 0 },
+                3: { us: 0, opp: 0 }
+              },
+              events: [],
+              convocatiIds: null,
+              nonConvocatiIds: null
+            },
+            {
+              id: 2,
+              name: 'Partita 2',
+              ourTeamKey: 'team2',
+              opponentName: 'United Club',
+              isHome: false,
+              ourScore: 0,
+              opponentScore: 0,
+              status: 'Non Iniziata',
+              elapsedSeconds: 0,
+              isTimerRunning: false,
+              currentPeriod: 1,
+              periodScores: {
+                1: { us: 0, opp: 0 },
+                2: { us: 0, opp: 0 },
+                3: { us: 0, opp: 0 }
+              },
+              events: [],
+              convocatiIds: null,
+              nonConvocatiIds: null
+            }
+          ],
+          leagueMatches: {
+            team1: [
+              { id: 'lm1', teamA: 'Stella Azzurra', teamB: 'Virtus Club', scoreA: 0, scoreB: 0 }
+            ],
+            team2: [
+              { id: 'lm2', teamA: 'F.C. Real', teamB: 'United Club', scoreA: 0, scoreB: 0 }
+            ]
+          },
+          history: []
+        }
+      ], [initialPlayersList]);
+
+      // --- STATI DI AUTENTICAZIONE E ACCESSO ---
+      const [passwordInput, setPasswordInput] = useState('');
+      const [passwordError, setPasswordError] = useState('');
+      const [isUnlocked, setIsUnlocked] = useState(() => {
+        try {
+          return sessionStorage.getItem('sporting_unlocked') === 'true';
+        } catch {
+          return false;
+        }
+      });
+      const [user, setUser] = useState(null);
+
+      // --- STATO MULTI-CAMPIONATO ATTIVO ---
+      const [championships, setChampionships] = useState(defaultChampionshipsState);
+      const [activeChampId, setActiveChampId] = useState('c1');
+
+      // Riferimento per evitare loop di aggiornamento ricorsivi Cloud-Local
+      const lastSavedStateRef = useRef('');
+
+      // --- 1. GESTIONE AUTENTICAZIONE CLOUD (REGOLA 3) ---
+      useEffect(() => {
+        if (!isUnlocked) return;
+
+        const initAuth = async () => {
+          try {
+            const { auth, signInWithCustomToken, signInAnonymously, onAuthStateChanged } = window.FirebaseSDK;
+            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+              await signInWithCustomToken(auth, __initial_auth_token);
+            } else {
+              await signInAnonymously(auth);
+            }
+          } catch (err) {
+            console.error("Errore autenticazione cloud:", err);
+          }
+        };
+        initAuth();
+
+        const unsubscribe = window.FirebaseSDK.onAuthStateChanged(window.FirebaseSDK.auth, (usr) => {
+          setUser(usr);
+        });
+        return () => unsubscribe();
+      }, [isUnlocked]);
+
+      // --- 2. ASCOLTO DEI DATI CLOUD IN TEMPO REALE (REGOLA 1 & REGOLA 2) ---
+      useEffect(() => {
+        if (!user || !isUnlocked) return;
+
+        const { db, appId, doc, onSnapshot, setDoc } = window.FirebaseSDK;
+        const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'global', 'state');
+        
+        const unsubscribe = onSnapshot(docRef, (docSnap) => {
+          if (docSnap.exists()) {
+            const remoteData = docSnap.data().data;
+            const remoteStr = JSON.stringify(remoteData);
+            
+            if (remoteStr !== JSON.stringify(championships)) {
+              lastSavedStateRef.current = remoteStr;
+              setChampionships(remoteData);
+              
+              if (remoteData && remoteData.length > 0) {
+                const hasActive = remoteData.some(c => c.id === activeChampId);
+                if (!hasActive) {
+                  setActiveChampId(remoteData[0].id);
+                }
+              }
+            }
+          } else {
+            setDoc(docRef, { data: championships, updatedAt: Date.now() })
+              .then(() => {
+                lastSavedStateRef.current = JSON.stringify(championships);
+              })
+              .catch(err => console.error("Errore inizializzazione cloud:", err));
+          }
+        }, (error) => {
+          console.error("Errore sincronizzazione database:", error);
+        });
+
+        return () => unsubscribe();
+      }, [user, isUnlocked]);
+
+      // --- 3. SALVATAGGIO AUTOMATICO SU MODIFICA STATO ---
+      useEffect(() => {
+        if (!user || !isUnlocked) return;
+
+        const localStr = JSON.stringify(championships);
+        if (localStr !== lastSavedStateRef.current) {
+          lastSavedStateRef.current = localStr;
+          const { db, appId, doc, setDoc } = window.FirebaseSDK;
+          const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'global', 'state');
+          
+          const timeoutId = setTimeout(async () => {
+            try {
+              await setDoc(docRef, { data: championships, updatedAt: Date.now() });
+            } catch (err) {
+              console.error("Errore durante il salvataggio automatico cloud:", err);
+            }
+          }, 1000); 
+
+          return () => clearTimeout(timeoutId);
+        }
+      }, [championships, user, isUnlocked]);
+
+      // --- DERIVAZIONE DINAMICA DEL CAMPIONATO SELEZIONATO ---
+      const currentChamp = useMemo(() => {
+        return championships.find(c => c.id === activeChampId) || championships[0] || defaultChampionshipsState[0];
+      }, [championships, activeChampId, defaultChampionshipsState]);
+
+      const masterPlayers = currentChamp.masterPlayers;
+      const teams = currentChamp.teams;
+      const matches = currentChamp.matches;
+      const leagueMatches = currentChamp.leagueMatches;
+      const history = currentChamp.history || [];
+
+      // --- GESTIONE ORDINAMENTO ALFABETICO COSTANTE ---
+      const sortedMasterPlayers = useMemo(() => {
+        return [...masterPlayers].sort((a, b) => a.name.localeCompare(b.name, 'it', { sensitivity: 'base' }));
+      }, [masterPlayers]);
+
+      // --- FUNZIONI DI SETTER INDIRIZZATE SUL CAMPIONATO ATTIVO ---
+      const updateCurrentChamp = (updater) => {
+        setChampionships(prev => prev.map(c => {
+          if (c.id === activeChampId) {
+            return typeof updater === 'function' ? updater(c) : { ...c, ...updater };
+          }
+          return c;
+        }));
+      };
+
+      const setMasterPlayers = (updater) => {
+        updateCurrentChamp(c => ({
+          ...c,
+          masterPlayers: typeof updater === 'function' ? updater(c.masterPlayers) : updater
+        }));
+      };
+
+      const setTeams = (updater) => {
+        updateCurrentChamp(c => ({
+          ...c,
+          teams: typeof updater === 'function' ? updater(c.teams) : updater
+        }));
+      };
+
+      const setMatches = (updater) => {
+        updateCurrentChamp(c => ({
+          ...c,
+          matches: typeof updater === 'function' ? updater(c.matches) : updater
+        }));
+      };
+
+      const setLeagueMatches = (updater) => {
+        updateCurrentChamp(c => ({
+          ...c,
+          leagueMatches: typeof updater === 'function' ? updater(c.leagueMatches) : updater
+        }));
+      };
+
+      // Gestione viste ed editing
+      const [activeTab, setActiveTab] = useState('convocazioni');
+      const [activeMatchIndex, setActiveMatchIndex] = useState(0);
+
+      // Sotto-tab
+      const [subTabs, setSubTabs] = useState({
+        team1: 'players',
+        team2: 'players'
+      });
+      
+      // Input temporanei
+      const [newPlayerName, setNewPlayerName] = useState('');
+      const [editTeamNames, setEditTeamNames] = useState(false);
+      const [tempTeamNames, setTempTeamNames] = useState({ team1: 'Squadra Rossa', team2: 'Squadra Blu' });
+
+      // Modal di conferma
+      const [showTerminateModal, setShowTerminateModal] = useState(false);
+      const [showRenameModal, setShowRenameModal] = useState(false);
+      const [showAddChampModal, setShowAddChampModal] = useState(false);
+      const [champNameInput, setChampNameInput] = useState('');
+      const [deleteHistModal, setDeleteHistModal] = useState({ isOpen: false, histId: null });
+
+      // Modal registrazione reti
+      const [goalModal, setGoalModal] = useState({
+        isOpen: false,
+        matchId: null,
+        scoringTeamKey: 'team1',
+        scorerId: '',
+        assistId: '', 
+        period: 1,
+        minute: '0',
+        second: '0'
+      });
+
+      // Modal esportazione Match Card
+      const [exportModal, setExportModal] = useState({
+        isOpen: false,
+        imgData: '',
+        teamName: ''
+      });
+      const [isGenerating, setIsGenerating] = useState(false);
+
+      // Notifiche Custom
+      const [notification, setNotification] = useState(null);
+
+      // --- GESTIONE SBLOCCO PASSWORD GATE ---
+      const handleUnlockSubmit = (e) => {
+        e.preventDefault();
+        if (passwordInput === CONFIG_PASSWORD) {
+          try {
+            sessionStorage.setItem('sporting_unlocked', 'true');
+          } catch {}
+          setIsUnlocked(true);
+          setPasswordError('');
+        } else {
+          setPasswordError('Password non corretta. Riprova.');
+        }
+      };
+
+      // --- CALCOLO LIVE DELLE CONVOCAZIONI AD OGNI MATCH TERMINATO ---
+      const getPlayerCallStatistics = (player, matchesList) => {
+        let called = player.calledUpCount || 0;
+        let notCalled = player.notCalledUpCount || 0;
+
+        matchesList.forEach(m => {
+          if (m.status === 'Terminata' && m.convocatiIds && m.nonConvocatiIds) {
+            if (m.convocatiIds.includes(player.id)) {
+              called += 1;
+            } else if (m.nonConvocatiIds.includes(player.id)) {
+              notCalled += 1;
+            }
+          }
+        });
+
+        return { called, notCalled };
+      };
+
+      // --- DERIVAZIONE DINAMICA DEI SOTTO-ROSTER ---
+      const teamsWithPlayers = useMemo(() => {
+        return {
+          ...teams,
+          team1: {
+            ...teams.team1,
+            players: masterPlayers
+              .filter(p => p.assignedTeam === 'team1')
+              .sort((a, b) => a.name.localeCompare(b.name, 'it', { sensitivity: 'base' }))
+          },
+          team2: {
+            ...teams.team2,
+            players: masterPlayers
+              .filter(p => p.assignedTeam === 'team2')
+              .sort((a, b) => a.name.localeCompare(b.name, 'it', { sensitivity: 'base' }))
+          }
+        };
+      }, [teams, masterPlayers]);
+
+      // --- CRONOMETRO GLOBALE PER TUTTE LE PARTITE ---
+      useEffect(() => {
+        const interval = setInterval(() => {
+          setChampionships(prevChamps => 
+            prevChamps.map(c => {
+              return {
+                ...c,
+                matches: c.matches.map(m => {
+                  if (m.isTimerRunning) {
+                    return { ...m, elapsedSeconds: (m.elapsedSeconds || 0) + 1 };
+                  }
+                  return m;
+                })
+              };
+            })
+          );
+        }, 1050);
+        return () => clearInterval(interval);
+      }, []);
+
+      const isMurialdoActive = (time) => {
+        if (!time) return false;
+        const cleanTime = time.trim();
+        return cleanTime !== '00:00' && cleanTime !== '--:--' && cleanTime !== '';
+      };
+
+      const triggerNotification = (message, type = 'info') => {
+        setNotification({ message, type });
+        setTimeout(() => {
+          setNotification(null);
+        }, 4000);
+      };
+
+      const generateShareImage = async (teamKey) => {
+        setIsGenerating(true);
+        try {
+          const element = document.getElementById(`share-card-${teamKey}`);
+          if (!element) {
+            triggerNotification("Errore: Impossibile trovare la scheda.", "error");
+            setIsGenerating(false);
+            return;
+          }
+
+          // Utilizziamo html2canvas globale caricato dall'header
+          const canvas = await window.html2canvas(element, {
+            scale: 2, 
+            useCORS: true,
+            backgroundColor: '#090d16',
+            logging: false,
+            scrollX: 0,
+            scrollY: 0,
+            windowWidth: 600,
+            windowHeight: 900
+          });
+
+          const imgData = canvas.toDataURL('image/png');
+          setExportModal({
+            isOpen: true,
+            imgData,
+            teamName: teamsWithPlayers[teamKey].name
+          });
+          triggerNotification("Immagine HD creata con successo!", "success");
+        } catch (error) {
+          console.error("Errore generazione immagine", error);
+          triggerNotification("Impossibile generare l'immagine.", "error");
+        } finally {
+          setIsGenerating(false);
+        }
+      };
+
+      const saveTeamNames = () => {
+        if (!tempTeamNames.team1.trim() || !tempTeamNames.team2.trim()) {
+          triggerNotification('I nomi dei gruppi non possono essere vuoti!', 'error');
+          return;
+        }
+        setTeams(prev => ({
+          ...prev,
+          team1: { ...prev.team1, name: tempTeamNames.team1 },
+          team2: { ...prev.team2, name: tempTeamNames.team2 }
+        }));
+        setEditTeamNames(false);
+        triggerNotification('Nomi dei gruppi squadra aggiornati con successo!', 'success');
+      };
+
+      const getItalianDayOfWeek = (dateString) => {
+        if (!dateString) return '';
+        const parts = dateString.split('-');
+        if (parts.length !== 3) return '';
+        const date = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+        if (isNaN(date.getTime())) return '';
+        const days = ['Domenica', 'Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato'];
+        return days[date.getDay()];
+      };
+
+      const updateLogistics = (teamKey, field, value) => {
+        setTeams(prev => {
+          const updatedLogistics = {
+            ...prev[teamKey].logistics,
+            [field]: value
+          };
+          
+          if (field === 'matchDate') {
+            const calculatedDay = getItalianDayOfWeek(value);
+            if (calculatedDay) {
+              updatedLogistics.matchDayOfWeek = calculatedDay;
+            }
+          }
+
+          return {
+            ...prev,
+            [teamKey]: {
+              ...prev[teamKey],
+              logistics: updatedLogistics
+            }
+          };
+        });
+      };
+
+      const updatePlayerJersey = (playerId, jerseyNum) => {
+        setMasterPlayers(prev => prev.map(p => {
+          if (p.id === playerId) {
+            return { ...p, jerseyNumber: jerseyNum };
+          }
+          return p;
+        }));
+      };
+
+      const addPlayerToMaster = () => {
+        if (!newPlayerName.trim()) {
+          triggerNotification('Inserisci il nome del giocatore!', 'warning');
+          return;
+        }
+
+        const exists = masterPlayers.some(p => p.name.toLowerCase() === newPlayerName.trim().toLowerCase());
+        if (exists) {
+          triggerNotification('Questo giocatore è già presente nell\'anagrafica del club!', 'warning');
+          return;
+        }
+
+        const newPlayer = {
+          id: 'p_' + Date.now() + Math.random().toString(36).slice(2, 6),
+          name: newPlayerName.trim(),
+          assignedTeam: null,
+          lockedTeam: null,
+          jerseyNumber: '',
+          isCalledUp: true,
+          calledUpCount: 0,
+          notCalledUpCount: 0
+        };
+
+        setMasterPlayers(prev => [...prev, newPlayer]);
+        setNewPlayerName('');
+        triggerNotification(`${newPlayer.name} aggiunto all'anagrafica unica del club!`, 'success');
+      };
+
+      const handleAssignPlayer = (playerId, teamKey) => {
+        const player = masterPlayers.find(p => p.id === playerId);
+        if (!player) return;
+
+        if (player.lockedTeam && teamKey && player.lockedTeam !== teamKey) {
+          const lockedTeamName = teams[player.lockedTeam]?.name || player.lockedTeam;
+          triggerNotification(`Impossibile spostare ${player.name}: in questo campionato può giocare solo con la ${lockedTeamName}!`, 'error');
+          return;
+        }
+
+        if (player.assignedTeam && !teamKey) {
+          const hasEvents = matches.some(match => 
+            match.events.some(event => event.scorerId === playerId || event.assistId === playerId)
+          );
+
+          if (hasEvents) {
+            triggerNotification(`Impossibile rimuovere la convocazione di ${player.name}: ha registrato gol o assist in questo campionato!`, 'error');
+            return;
+          }
+        }
+
+        setMasterPlayers(prev => prev.map(p => {
+          if (p.id === playerId) {
+            return { 
+              ...p, 
+              assignedTeam: teamKey || null,
+              lockedTeam: p.lockedTeam || teamKey || null,
+              isCalledUp: true 
+            };
+          }
+          return p;
+        }));
+        
+        if (teamKey) {
+          triggerNotification(`${player.name} convocato in ${teams[teamKey].name}!`, 'success');
+        } else {
+          triggerNotification(`Convocazione rimossa per ${player.name}.`, 'info');
+        }
+      };
+
+      const deletePlayerFromMaster = (playerId) => {
+        const player = masterPlayers.find(p => p.id === playerId);
+        if (!player) return;
+
+        const hasEvents = matches.some(match => 
+          match.events.some(event => event.scorerId === playerId || event.assistId === playerId)
+        );
+
+        if (hasEvents) {
+          triggerNotification(`Impossibile eliminare ${player.name}: ha registrato eventi (goal/assist) nelle partite.`, 'error');
+          return;
+        }
+
+        setMasterPlayers(prev => prev.filter(p => p.id !== playerId));
+        triggerNotification(`${player.name} rimosso definitivamente dall'anagrafica del club.`, 'info');
+      };
+
+      const removePlayerCallUp = (playerId) => {
+        const player = masterPlayers.find(p => p.id === playerId);
+        if (!player) return;
+
+        const hasEvents = matches.some(match => 
+          match.events.some(event => event.scorerId === playerId || event.assistId === playerId)
+        );
+
+        if (hasEvents) {
+          triggerNotification(`Impossibile rimuovere ${player.name} dalle convocazioni: ha registrato eventi (goal/assist) in questo campionato.`, 'error');
+          return;
+        }
+
+        setMasterPlayers(prev => prev.map(p => {
+          if (p.id === playerId) {
+            return { ...p, assignedTeam: null, isCalledUp: true };
+          }
+          return p;
+        }));
+        triggerNotification('Convocazione rimossa per questo giocatore.', 'info');
+      };
+
+      const updateOpponentName = (matchId, opponentName) => {
+        setMatches(prev => prev.map(match => {
+          if (match.id === matchId) {
+            return { ...match, opponentName };
+          }
+          return match;
+        }));
+      };
+
+      const toggleLocation = (matchId, isHome) => {
+        setMatches(prev => prev.map(match => {
+          if (match.id === matchId) {
+            return { ...match, isHome };
+          }
+          return match;
+        }));
+        triggerNotification(isHome ? 'Partita impostata In Casa' : 'Partita impostata Fuori', 'info');
+      };
+
+      const changeOurTeamKey = (matchId, ourTeamKey) => {
+        const match = matches.find(m => m.id === matchId);
+        if (match.events.length > 0) {
+          setMatches(prev => prev.map(m => m.id === matchId ? { ...m, ourTeamKey, ourScore: 0, events: [] } : m));
+          triggerNotification('Assegnazione modificata: i gol registrati in precedenza sono stati azzerati.', 'warning');
+        } else {
+          setMatches(prev => prev.map(m => m.id === matchId ? { ...m, ourTeamKey } : m));
+          triggerNotification(`Assegnata la squadra: ${teamsWithPlayers[ourTeamKey].name}`, 'success');
+        }
+      };
+
+      const updateMatchStatus = (matchId, newStatus) => {
+        setMatches(prev => prev.map(match => {
+          if (match.id === matchId) {
+            const updatedMatch = { ...match, status: newStatus };
+            
+            if (newStatus === 'Terminata') {
+              const convocatiIds = masterPlayers
+                .filter(p => p.assignedTeam === match.ourTeamKey && p.isCalledUp !== false)
+                .map(p => p.id);
+              
+              const nonConvocatiIds = masterPlayers
+                .filter(p => (p.assignedTeam === match.ourTeamKey && p.isCalledUp === false) || p.assignedTeam === null)
+                .map(p => p.id);
+              
+              updatedMatch.convocatiIds = convocatiIds;
+              updatedMatch.nonConvocatiIds = nonConvocatiIds;
+            } else {
+              updatedMatch.convocatiIds = null;
+              updatedMatch.nonConvocatiIds = null;
+            }
+            
+            return updatedMatch;
+          }
+          return match;
+        }));
+        triggerNotification(`Stato partita modificato in: ${newStatus}`, 'info');
+      };
+
+      const adjustOpponentScore = (matchId, amount) => {
+        const activeMatch = matches.find(m => m.id === matchId);
+        if (activeMatch.status === 'Terminata') {
+          triggerNotification('La partita è terminata. Riapri lo stato per modificare il punteggio.', 'warning');
+          return;
+        }
+        setMatches(prev => prev.map(match => {
+          if (match.id === matchId) {
+            const currPeriod = match.currentPeriod || 1;
+            const newPeriodScores = { ...match.periodScores };
+            const newOppPeriodScore = Math.max(0, (newPeriodScores[currPeriod]?.opp || 0) + amount);
+            
+            newPeriodScores[currPeriod] = {
+              ...newPeriodScores[currPeriod],
+              opp: newOppPeriodScore
+            };
+
+            const newTotalOppScore = (newPeriodScores[1]?.opp || 0) + (newPeriodScores[2]?.opp || 0) + (newPeriodScores[3]?.opp || 0);
+
+            return {
+              ...match,
+              opponentScore: newTotalOppScore,
+              periodScores: newPeriodScores
+            };
+          }
+          return match;
+        }));
+      };
+
+      const toggleTimer = (matchId) => {
+        setMatches(prev => prev.map(match => {
+          if (match.id === matchId) {
+            const nextRunning = !match.isTimerRunning;
+            return { 
+              ...match, 
+              isTimerRunning: nextRunning,
+              status: nextRunning ? 'In Corso' : match.status 
+            };
+          }
+          return match;
+        }));
+      };
+
+      const resetTimer = (matchId) => {
+        setMatches(prev => prev.map(match => {
+          if (match.id === matchId) {
+            return { ...match, elapsedSeconds: 0, isTimerRunning: false };
+          }
+          return match;
+        }));
+        triggerNotification('Cronometro azzerato', 'info');
+      };
+
+      const adjustTimer = (matchId, amountSeconds) => {
+        setMatches(prev => prev.map(m => {
+          if (m.id === matchId) {
+            return { ...m, elapsedSeconds: Math.max(0, (m.elapsedSeconds || 0) + amountSeconds) };
+          }
+          return m;
+        }));
+      };
+
+      const switchPeriod = (matchId, periodNum) => {
+        setMatches(prev => prev.map(match => {
+          if (match.id === matchId) {
+            return { ...match, currentPeriod: periodNum };
+          }
+          return match;
+        }));
+        triggerNotification(`Passato al ${periodNum}° Tempo`, 'info');
+      };
+
+      const formatTime = (totalSeconds) => {
+        const mins = Math.floor(totalSeconds / 60);
+        const secs = totalSeconds % 60;
+        return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+      };
+
+      const openGoalModal = (matchId) => {
+        const activeMatch = matches.find(m => m.id === matchId);
+        if (activeMatch.status === 'Terminata') {
+          triggerNotification('La partita è terminata. Riapri lo stato per modificare il punteggio.', 'warning');
+          return;
+        }
+
+        const elapsed = activeMatch.elapsedSeconds || 0;
+        const autoMin = Math.floor(elapsed / 60);
+        const autoSec = elapsed % 60;
+        const autoPeriod = activeMatch.currentPeriod || 1;
+
+        const teamPlayers = (teamsWithPlayers[activeMatch.ourTeamKey]?.players || [])
+          .filter(p => p.isCalledUp !== false);
+        
+        const defaultScorId = teamPlayers.length > 0 ? teamPlayers[0].id : '';
+
+        setGoalModal({
+          isOpen: true,
+          matchId,
+          scoringTeamKey: activeMatch.ourTeamKey,
+          scorerId: defaultScorId, 
+          assistId: '', 
+          period: autoPeriod,
+          minute: autoMin.toString(),
+          second: autoSec.toString()
+        });
+      };
+
+      const submitGoal = () => {
+        const { matchId, scoringTeamKey, scorerId, assistId, period, minute, second } = goalModal;
+        
+        if (!scorerId) {
+          triggerNotification('Seleziona un marcatore valido.', 'error');
+          return;
+        }
+
+        const scorer = teamsWithPlayers[scoringTeamKey].players.find(p => p.id === scorerId);
+        if (!scorer) {
+          triggerNotification('Impossibile trovare il marcatore selezionato.', 'error');
+          return;
+        }
+
+        const assistPlayer = assistId ? teamsWithPlayers[scoringTeamKey].players.find(p => p.id === assistId) : null;
+
+        if (assistId && assistId === scorerId) {
+          triggerNotification('Il marcatore non può farsi assist da solo!', 'warning');
+          return;
+        }
+
+        const goalEvent = {
+          id: 'g_' + Date.now(),
+          teamKey: scoringTeamKey,
+          scorerId: scorer.id,
+          scorerName: scorer.name,
+          assistId: assistPlayer ? assistPlayer.id : null,
+          assistName: assistPlayer ? assistPlayer.name : null,
+          period: parseInt(period, 10) || 1,
+          minute: parseInt(minute, 10) || 0,
+          second: parseInt(second, 10) || 0
+        };
+
+        setMatches(prev => prev.map(match => {
+          if (match.id === matchId) {
+            const updatedEvents = [...match.events, goalEvent];
+            
+            const newPeriodScores = { ...match.periodScores };
+            const p = parseInt(period, 10) || 1;
+            newPeriodScores[p] = {
+              ...newPeriodScores[p],
+              us: (newPeriodScores[p]?.us || 0) + 1
+            };
+
+            return {
+              ...match,
+              ourScore: match.ourScore + 1,
+              periodScores: newPeriodScores,
+              events: updatedEvents
+            };
+          }
+          return match;
+        }));
+
+        setGoalModal(prev => ({ ...prev, isOpen: false }));
+        triggerNotification(`Goal registrato per ${scorer.name}!`, 'success');
+      };
+
+      const removeGoalEvent = (matchId, eventId) => {
+        setMatches(prev => prev.map(match => {
+          if (match.id === matchId) {
+            const eventToRemove = match.events.find(e => e.id === eventId);
+            if (!eventToRemove) return match;
+
+            const p = eventToRemove.period || 1;
+            const newPeriodScores = { ...match.periodScores };
+            newPeriodScores[p] = {
+              ...newPeriodScores[p],
+              us: Math.max(0, (newPeriodScores[p]?.us || 0) - 1)
+            };
+
+            return {
+              ...match,
+              ourScore: Math.max(0, match.ourScore - 1),
+              periodScores: newPeriodScores,
+              events: match.events.filter(e => e.id !== eventId)
+            };
+          }
+          return match;
+        }));
+        triggerNotification('Goal rimosso dalla cronologia.', 'info');
+      };
+
+      const addLeagueMatch = (teamKey) => {
+        const newMatch = {
+          id: 'lm_' + Date.now() + Math.random().toString(36).slice(2, 6),
+          teamA: '',
+          teamB: '',
+          scoreA: 0,
+          scoreB: 0
+        };
+        setLeagueMatches(prev => ({
+          ...prev,
+          [teamKey]: [...(prev[teamKey] || []), newMatch]
+        }));
+        triggerNotification('Nuovo incontro aggiunto al girone!', 'success');
+      };
+
+      const removeLeagueMatch = (teamKey, matchId) => {
+        setLeagueMatches(prev => ({
+          ...prev,
+          [teamKey]: prev[teamKey].filter(m => m.id !== matchId)
+        }));
+        triggerNotification('Incontro rimosso dal girone.', 'info');
+      };
+
+      const updateLeagueMatch = (teamKey, matchId, field, value) => {
+        setLeagueMatches(prev => ({
+          ...prev,
+          [teamKey]: prev[teamKey].map(m => m.id === matchId ? { ...m, [field]: value } : m)
+        }));
+      };
+
+      const getStats = () => {
+        const scorersMap = {};
+        const assistsMap = {};
+
+        matches.forEach(match => {
+          match.events.forEach(event => {
+            if (event.scorerId) {
+              if (!scorersMap[event.scorerId]) {
+                scorersMap[event.scorerId] = { 
+                  name: event.scorerName, 
+                  team: event.teamKey === 'team1' ? teamsWithPlayers.team1.name : teamsWithPlayers.team2.name,
+                  teamKey: event.teamKey,
+                  color: event.teamKey === 'team1' ? teamsWithPlayers.team1.textColor : teamsWithPlayers.team2.textColor,
+                  goals: 0 
+                };
+              }
+              scorersMap[event.scorerId].goals += 1;
+            }
+
+            if (event.assistId) {
+              if (!assistsMap[event.assistId]) {
+                assistsMap[event.assistId] = { 
+                  name: event.assistName, 
+                  team: event.teamKey === 'team1' ? teamsWithPlayers.team1.name : teamsWithPlayers.team2.name,
+                  teamKey: event.teamKey,
+                  color: event.teamKey === 'team1' ? teamsWithPlayers.team1.textColor : teamsWithPlayers.team2.textColor,
+                  assists: 0 
+                };
+              }
+              assistsMap[event.assistId].assists += 1;
+            }
+          });
+        });
+
+        const topScorers = Object.values(scorersMap).sort((a, b) => b.goals - a.goals);
+        const topAssists = Object.values(assistsMap).sort((a, b) => b.assists - a.assists);
+
+        const scorersTeam1 = topScorers.filter(s => s.teamKey === 'team1');
+        const scorersTeam2 = topScorers.filter(s => s.teamKey === 'team2');
+
+        const assistsTeam1 = topAssists.filter(a => a.teamKey === 'team1');
+        const assistsTeam2 = topAssists.filter(a => a.teamKey === 'team2');
+
+        return { topScorers, topAssists, scorersTeam1, scorersTeam2, assistsTeam1, assistsTeam2 };
+      };
+
+      const { topScorers, topAssists, scorersTeam1, scorersTeam2, assistsTeam1, assistsTeam2 } = getStats();
+
+      const getStandings = (teamKey) => {
+        const standings = {};
+        const initTeam = (name) => {
+          if (!name || !name.trim()) return;
+          const cleanName = name.trim();
+          if (!standings[cleanName]) {
+            standings[cleanName] = { name: cleanName, pg: 0, v: 0, p: 0, s: 0, gf: 0, gs: 0, pts: 0 };
+          }
+        };
+
+        const ourTeamName = teamsWithPlayers[teamKey]?.name || 'Squadra';
+        initTeam(ourTeamName);
+
+        const relevantMatches = matches.filter(m => m.ourTeamKey === teamKey);
+        relevantMatches.forEach(m => {
+          if (m.opponentName && m.opponentName.trim()) {
+            initTeam(m.opponentName);
+          }
+        });
+
+        const otherMatches = leagueMatches[teamKey] || [];
+        otherMatches.forEach(m => {
+          if (m.teamA && m.teamA.trim()) initTeam(m.teamA);
+          if (m.teamB && m.teamB.trim()) initTeam(m.teamB);
+        });
+
+        relevantMatches.forEach(m => {
+          if (m.status === 'Non Iniziata') return;
+          const ourName = ourTeamName.trim();
+          const oppName = (m.opponentName || 'Avversario').trim();
+
+          const ourG = m.ourScore || 0;
+          const oppG = m.opponentScore || 0;
+
+          standings[ourName].pg += 1;
+          standings[oppName].pg += 1;
+          standings[ourName].gf += ourG;
+          standings[ourName].gs += oppG;
+          standings[oppName].gf += oppG;
+          standings[oppName].gs += ourG;
+
+          if (ourG > oppG) {
+            standings[ourName].v += 1;
+            standings[ourName].pts += 3;
+            standings[oppName].s += 1;
+          } else if (ourG < oppG) {
+            standings[oppName].v += 1;
+            standings[oppName].pts += 3;
+            standings[ourName].s += 1;
+          } else {
+            standings[ourName].p += 1;
+            standings[ourName].pts += 1;
+            standings[oppName].p += 1;
+            standings[oppName].pts += 1;
+          }
+        });
+
+        otherMatches.forEach(m => {
+          const tA = (m.teamA || '').trim();
+          const tB = (m.teamB || '').trim();
+          if (!tA || !tB) return;
+
+          const gA = m.scoreA || 0;
+          const gB = m.scoreB || 0;
+
+          standings[tA].pg += 1;
+          standings[tB].pg += 1;
+          standings[tA].gf += gA;
+          standings[tA].gs += gB;
+          standings[tB].gf += gB;
+          standings[tB].gs += gA;
+
+          if (gA > gB) {
+            standings[tA].v += 1;
+            standings[tA].pts += 3;
+            standings[tB].s += 1;
+          } else if (gA < gB) {
+            standings[tB].v += 1;
+            standings[tB].pts += 3;
+            standings[tA].s += 1;
+          } else {
+            standings[tA].p += 1;
+            standings[tA].pts += 1;
+            standings[tB].p += 1;
+            standings[tB].pts += 1;
+          }
+        });
+
+        return Object.values(standings).sort((a, b) => {
+          if (b.pts !== a.pts) return b.pts - a.pts;
+          const diffA = a.gf - a.gs;
+          const diffB = b.gf - b.gs;
+          if (diffB !== diffA) return diffB - diffA;
+          if (b.gf !== a.gf) return b.gf - a.gf;
+          return a.name.localeCompare(b.name);
+        });
+      };
+
+      const terminateChampionship = () => {
+        const standingsTeam1 = getStandings('team1').slice(0, 3);
+        const standingsTeam2 = getStandings('team2').slice(0, 3);
+
+        const nonConvocatiNames = masterPlayers
+          .filter(p => p.assignedTeam === null || p.isCalledUp === false)
+          .map(p => p.name)
+          .sort((a, b) => a.localeCompare(b, 'it'));
+
+        const archiveItem = {
+          id: 'hist_' + Date.now(),
+          date: new Date().toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' }),
+          champName: currentChamp.name,
+          standingsTeam1,
+          standingsTeam2,
+          scorersTeam1: scorersTeam1.slice(0, 3),
+          scorersTeam2: scorersTeam2.slice(0, 3),
+          scorersGlobal: topScorers.slice(0, 3),
+          assistsTeam1: assistsTeam1.slice(0, 3),
+          assistsTeam2: assistsTeam2.slice(0, 3),
+          assistsGlobal: topAssists.slice(0, 3),
+          nonConvocati: nonConvocatiNames 
+        };
+
+        updateCurrentChamp(c => {
+          const resetPlayers = c.masterPlayers.map(p => {
+            const stats = getPlayerCallStatistics(p, c.matches);
+            return {
+              ...p,
+              calledUpCount: stats.called,
+              notCalledUpCount: stats.notCalled,
+              assignedTeam: null,
+              lockedTeam: null,
+              isCalledUp: true 
+            };
+          });
+
+          const resetMatches = c.matches.map(m => ({
+            ...m,
+            ourScore: 0,
+            opponentScore: 0,
+            status: 'Non Iniziata',
+            elapsedSeconds: 0,
+            isTimerRunning: false,
+            currentPeriod: 1,
+            periodScores: {
+              1: { us: 0, opp: 0 },
+              2: { us: 0, opp: 0 },
+              3: { us: 0, opp: 0 }
+            },
+            events: [],
+            convocatiIds: null,
+            nonConvocatiIds: null
+          }));
+
+          const resetLeagueMatches = {
+            team1: [],
+            team2: []
+          };
+
+          return {
+            ...c,
+            masterPlayers: resetPlayers,
+            matches: resetMatches,
+            leagueMatches: resetLeagueMatches,
+            history: [...(c.history || []), archiveItem]
+          };
+        });
+
+        setShowTerminateModal(false);
+        triggerNotification("Campionato terminato e statistiche archiviate! Registro rotazioni aggiornato.", "success");
+      };
+
+      // --- RENDERING SCHERMATA LOGIN PASSWORD GATE ---
+      if (!isUnlocked) {
+        return (
+          <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col items-center justify-center p-6 font-sans">
+            <div className="w-full max-w-md bg-slate-950 rounded-3xl border border-slate-800 p-8 shadow-2xl text-center space-y-6">
+              <div className="flex justify-center">
+                <svg className="w-20 h-24 drop-shadow-md" viewBox="0 0 100 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <defs>
+                    <clipPath id="shield-clip-login">
+                      <path d="M15 15 C 15 15, 50 8, 85 15 C 85 45, 80 82, 50 106 C 20 82, 15 45, 15 15 Z" />
+                    </clipPath>
+                  </defs>
+                  <path d="M10 10 C 10 10, 50 2, 90 10 C 90 45, 85 90, 50 115 C 15 90, 10 45, 10 10 Z" fill="#0c4da2" stroke="#f6ce15" strokeWidth="4.5" strokeLinejoin="round"/>
+                  <path d="M15 15 C 15 15, 50 8, 85 15 C 85 45, 80 82, 50 106 C 20 82, 15 45, 15 15 Z" fill="none" stroke="#f6ce15" strokeWidth="1.5"/>
+                  <g clipPath="url(#shield-clip-login)">
+                    <rect x="18" y="47" width="6" height="65" fill="#d91d24" />
+                    <rect x="28" y="47" width="6" height="65" fill="#d91d24" />
+                    <rect x="38" y="47" width="6" height="65" fill="#d91d24" />
+                    <rect x="48" y="47" width="4" height="65" fill="#d91d24" />
+                    <rect x="56" y="47" width="6" height="65" fill="#d91d24" />
+                    <rect x="66" y="47" width="6" height="65" fill="#d91d24" />
+                    <rect x="76" y="47" width="6" height="65" fill="#d91d24" />
+                  </g>
+                  <text x="50" y="25" fill="#ffffff" fontSize="7" fontWeight="bold" textAnchor="middle" fontFamily="system-ui, sans-serif">ASD</text>
+                  <text x="50" y="35" fill="#ffffff" fontSize="11" fontWeight="900" textAnchor="middle" fontFamily="'Arial Black', Impact, sans-serif">SPORTING</text>
+                  <text x="50" y="45" fill="#ffffff" fontSize="11" fontWeight="900" textAnchor="middle" fontFamily="'Arial Black', Impact, sans-serif">MURIALDO</text>
+                  <text x="50" y="53" fill="#ffffff" fontSize="8" fontWeight="bold" textAnchor="middle" fontFamily="system-ui, sans-serif">2018</text>
+                </svg>
+              </div>
+
+              <div className="space-y-2">
+                <h1 className="text-2xl font-black text-white uppercase tracking-tight">Accesso Riservato</h1>
+                <p className="text-xs text-slate-400">
+                  Inserisci la password di sblocco dello staff per consultare e gestire le partite e le convocazioni in tempo reale.
+                </p>
+              </div>
+
+              <form onSubmit={handleUnlockSubmit} className="space-y-4">
+                <div className="relative">
+                  <span className="absolute left-3 top-3.5 text-slate-500">
+                    <Icons.Lock className="w-4 h-4" />
+                  </span>
+                  <input 
+                    type="password"
+                    placeholder="Inserisci password di accesso"
+                    value={passwordInput}
+                    onChange={(e) => setPasswordInput(e.target.value)}
+                    className="w-full bg-slate-900 border border-slate-800 rounded-xl pl-9 pr-4 py-3 text-sm text-slate-101 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-yellow-450 focus:border-transparent transition text-center font-bold tracking-widest text-center"
+                  />
+                </div>
+
+                {passwordError && (
+                  <p className="text-xs font-bold text-rose-500 animate-pulse">{passwordError}</p>
+                )}
+
+                <button 
+                  type="submit"
+                  className="w-full bg-gradient-to-r from-blue-700 to-red-650 hover:from-blue-600 hover:to-red-550 text-white font-black py-3 rounded-xl transition shadow-lg border border-yellow-400/20 text-xs uppercase tracking-widest"
+                >
+                  Sblocca Sistema
+                </button>
+              </form>
+
+              <div className="text-[10px] text-slate-500 font-bold border-t border-slate-900/60 pt-4">
+                Sporting Murialdo U10 — Gestione Coordinata
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      // --- RENDERING APPLICAZIONE PRINCIPALE COOPERATIVA ---
+      return (
+        <div className="min-h-screen bg-slate-900 text-slate-101 flex flex-col font-sans antialiased selection:bg-yellow-400 selection:text-slate-900 w-full overflow-x-hidden">
+          
+          {/* --- NOTIFICHE POPUP --- */}
+          {notification && (
+            <div className={`fixed top-4 right-4 z-50 p-4 rounded-xl shadow-2xl flex items-center gap-3 border text-white transition-all max-w-sm
+              ${notification.type === 'success' ? 'bg-blue-900 border-yellow-500' : ''}
+              ${notification.type === 'error' ? 'bg-rose-600 border-rose-500' : ''}
+              ${notification.type === 'warning' ? 'bg-amber-600 border-amber-500' : ''}
+              ${notification.type === 'info' ? 'bg-slate-700 border-slate-600' : ''}
+            `}>
+              <span>
+                {notification.type === 'success' && '✓'}
+                {notification.type === 'error' && '✕'}
+                {notification.type === 'warning' && '⚠'}
+                {notification.type === 'info' && 'ℹ'}
+              </span>
+              <p className="text-sm font-medium">{notification.message}</p>
+            </div>
+          )}
+
+          {/* --- PANNELLO GESTIONE MULTI-CAMPIONATI --- */}
+          <div className="bg-slate-900 border-b border-slate-800 py-3.5 px-4 shadow-md w-full">
+            <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
+              <div className="flex items-center gap-3 w-full md:w-auto">
+                <Icons.Trophy className="text-amber-400 w-5 h-5 shrink-0" />
+                <span className="text-xs font-black text-slate-400 uppercase tracking-wider">Campionato Attivo:</span>
+                <select
+                  value={activeChampId}
+                  onChange={(e) => setActiveChampId(e.target.value)}
+                  className="bg-slate-900 border border-slate-700 text-slate-200 text-xs font-bold rounded-xl px-3 py-2.5 focus:outline-none focus:ring-1 focus:ring-yellow-400 w-full md:w-64"
+                  style={{ color: '#ffffff', backgroundColor: '#0f172a' }}
+                >
+                  {championships.map(c => (
+                    <option key={c.id} value={c.id} style={{ color: '#ffffff', backgroundColor: '#0f172a' }}>{c.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto justify-end">
+                <button
+                  onClick={() => {
+                    setChampNameInput(currentChamp.name);
+                    setShowRenameModal(true);
+                  }}
+                  className="bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-1.5 transition"
+                  title="Rinomina Campionato"
+                >
+                  <Icons.Settings className="w-4 h-4 text-slate-400" />
+                  Rinomina Campionato
+                </button>
+
+                <button
+                  onClick={() => {
+                    setChampNameInput('');
+                    setShowAddChampModal(true);
+                  }}
+                  className="bg-gradient-to-r from-blue-700 to-red-650 hover:from-blue-600 hover:to-red-550 text-white font-black px-4 py-2 rounded-xl text-xs flex items-center gap-1.5 transition shadow-md border border-yellow-400/30"
+                >
+                  <Icons.Plus className="w-4 h-4 stroke-[3]" />
+                  Aggiungi Campionato
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* --- INTESTAZIONE (HEADER) --- */}
+          <header className="bg-slate-950 border-b-2 border-yellow-400 sticky top-0 z-30 shadow-lg backdrop-blur bg-opacity-95 w-full">
+            <div className="max-w-6xl mx-auto px-4 py-4 flex flex-col sm:flex-row justify-between items-center gap-4">
+              <div className="flex items-center gap-3 w-full sm:w-auto">
+                <svg className="w-12 h-14 drop-shadow-md shrink-0" viewBox="0 0 100 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <defs>
+                    <clipPath id="shield-clip-header">
+                      <path d="M15 15 C 15 15, 50 8, 85 15 C 85 45, 80 82, 50 106 C 20 82, 15 45, 15 15 Z" />
+                    </clipPath>
+                  </defs>
+                  <path d="M10 10 C 10 10, 50 2, 90 10 C 90 45, 85 90, 50 115 C 15 90, 10 45, 10 10 Z" fill="#0c4da2" stroke="#f6ce15" strokeWidth="4.5" strokeLinejoin="round"/>
+                  <path d="M15 15 C 15 15, 50 8, 85 15 C 85 45, 80 82, 50 106 C 20 82, 15 45, 15 15 Z" fill="none" stroke="#f6ce15" strokeWidth="1.5"/>
+                  <g clipPath="url(#shield-clip-header)">
+                    <rect x="18" y="47" width="6" height="65" fill="#d91d24" />
+                    <rect x="28" y="47" width="6" height="65" fill="#d91d24" />
+                    <rect x="38" y="47" width="6" height="65" fill="#d91d24" />
+                    <rect x="48" y="47" width="4" height="65" fill="#d91d24" />
+                    <rect x="56" y="47" width="6" height="65" fill="#d91d24" />
+                    <rect x="66" y="47" width="6" height="65" fill="#d91d24" />
+                    <rect x="76" y="47" width="6" height="65" fill="#d91d24" />
+                  </g>
+                  <text x="50" y="25" fill="#ffffff" fontSize="7" fontWeight="bold" textAnchor="middle" fontFamily="system-ui, sans-serif">ASD</text>
+                  <text x="50" y="35" fill="#ffffff" fontSize="11" fontWeight="900" textAnchor="middle" fontFamily="'Arial Black', Impact, sans-serif">SPORTING</text>
+                  <text x="50" y="45" fill="#ffffff" fontSize="11" fontWeight="900" textAnchor="middle" fontFamily="'Arial Black', Impact, sans-serif">MURIALDO</text>
+                  <text x="50" y="53" fill="#ffffff" fontSize="8" fontWeight="bold" textAnchor="middle" fontFamily="system-ui, sans-serif">2018</text>
+                </svg>
+
+                <div>
+                  <h1 className="text-xl sm:text-2xl font-black text-white uppercase tracking-tight">
+                    Sporting Murialdo <span className="text-yellow-400">U10</span> Club
+                  </h1>
+                  <p className="text-xs text-yellow-300 font-semibold tracking-wider uppercase mt-0.5">
+                    Roster Ufficiale, Convocazioni & Storico Podi
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {editTeamNames ? (
+                  <div className="flex items-center gap-2 bg-slate-900 p-1.5 rounded-lg border border-slate-700">
+                    <input 
+                      type="text" 
+                      value={tempTeamNames.team1} 
+                      onChange={(e) => setTempTeamNames({ ...tempTeamNames, team1: e.target.value })}
+                      className="bg-slate-800 text-xs px-2 py-1 rounded border border-red-500 text-red-400 w-28 focus:outline-none focus:ring-1 focus:ring-red-400"
+                    />
+                    <span className="text-slate-500 text-xs font-bold">&</span>
+                    <input 
+                      type="text" 
+                      value={tempTeamNames.team2} 
+                      onChange={(e) => setTempTeamNames({ ...tempTeamNames, team2: e.target.value })}
+                      className="bg-slate-800 text-xs px-2 py-1 rounded border border-blue-500 text-blue-400 w-28 focus:outline-none focus:ring-1 focus:ring-blue-400"
+                    />
+                    <button 
+                      onClick={saveTeamNames}
+                      className="bg-blue-600 hover:bg-blue-500 text-white p-1 rounded text-xs transition"
+                    >
+                      <Icons.CheckCircle className="w-4 h-4" />
+                    </button>
+                    <button 
+                      onClick={() => {
+                        setTempTeamNames({ team1: teamsWithPlayers.team1.name, team2: teamsWithPlayers.team2.name });
+                        setEditTeamNames(false);
+                      }}
+                      className="bg-slate-700 hover:bg-slate-600 text-slate-300 p-1 rounded text-xs transition"
+                    >
+                      <Icons.X className="w-4 h-4" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs bg-slate-800/80 px-3 py-1.5 rounded-full border border-slate-700/60 font-medium flex items-center gap-2 text-slate-300">
+                      Gruppi: <strong className="text-red-400">{teamsWithPlayers.team1?.name}</strong> & <strong className="text-blue-400">{teamsWithPlayers.team2?.name}</strong>
+                    </span>
+                    <button 
+                      onClick={() => {
+                        setTempTeamNames({ team1: teamsWithPlayers.team1.name, team2: teamsWithPlayers.team2.name });
+                        setEditTeamNames(true);
+                      }}
+                      className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-yellow-400 rounded-lg transition"
+                      title="Rinomina Gruppi"
+                    >
+                      <Icons.Settings className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </header>
+
+          {/* --- MENU NAVIGAZIONE TAB --- */}
+          <nav className="bg-slate-900 border-b border-slate-800 sticky top-[73px] sm:top-[85px] z-20 w-full">
+            <div className="max-w-4xl mx-auto px-2 sm:px-4 flex justify-around">
+              <button 
+                onClick={() => setActiveTab('convocazioni')}
+                className={`flex items-center justify-center gap-1.5 py-3 sm:py-4 px-2 font-black text-xs sm:text-sm border-b-2 transition-all relative flex-1 ${
+                  activeTab === 'convocazioni' 
+                    ? 'border-yellow-400 text-yellow-400 bg-blue-900/20' 
+                    : 'border-transparent text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Icons.Users className="w-4 h-4 shrink-0" />
+                Convocazioni
+                <span className="ml-1 text-[10px] bg-slate-800 px-1.5 py-0.5 rounded-full text-slate-300 hidden sm:inline">
+                  {masterPlayers.length} Club
+                </span>
+              </button>
+
+              <button 
+                onClick={() => setActiveTab('partite')}
+                className={`flex-1 flex items-center justify-center gap-1.5 py-3 sm:py-4 px-2 font-black text-xs sm:text-sm border-b-2 transition-all ${
+                  activeTab === 'partite' 
+                    ? 'border-yellow-400 text-yellow-400 bg-blue-900/20' 
+                    : 'border-transparent text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Icons.Calendar className="w-4 h-4 shrink-0" />
+                Partite
+              </button>
+
+              <button 
+                onClick={() => setActiveTab('statistiche')}
+                className={`flex-1 flex items-center justify-center gap-1.5 py-3 sm:py-4 px-2 font-black text-xs sm:text-sm border-b-2 transition-all ${
+                  activeTab === 'statistiche' 
+                    ? 'border-yellow-400 text-yellow-400 bg-blue-900/20' 
+                    : 'border-transparent text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Icons.TrendingUp className="w-4 h-4 shrink-0" />
+                Podi & Statistiche
+              </button>
+            </div>
+          </nav>
+
+          {/* --- CONTENUTO TAB ATTIVA --- */}
+          <main className="flex-1 max-w-6xl w-full mx-auto p-4 sm:p-6">
+            
+            {/* ================= TAB 1: CONVOCAZIONI SQUADRA UNICA ================= */}
+            {activeTab === 'convocazioni' && (
+              <div className="space-y-6">
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                  
+                  {/* ANAGRAFICA SQUADRA */}
+                  <div className="space-y-6 lg:col-span-1">
+                    <div className="bg-slate-900 p-5 rounded-2xl border border-slate-800 shadow-md">
+                      <h2 className="text-base font-bold mb-1 flex items-center gap-2 text-slate-101">
+                        <Icons.UserPlus className="w-5 h-5 text-yellow-400" />
+                        Registra nel Club
+                      </h2>
+                      <p className="text-xs text-slate-400 mb-4">
+                        Inserisci i giocatori una sola volta nell'anagrafica del club.
+                      </p>
+                      
+                      <div className="flex flex-col gap-3">
+                        <input 
+                          type="text" 
+                          placeholder="Nome e Cognome"
+                          value={newPlayerName}
+                          onChange={(e) => setNewPlayerName(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') addPlayerToMaster();
+                          }}
+                          className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-slate-101 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-yellow-400 transition"
+                        />
+                        <button 
+                          onClick={addPlayerToMaster}
+                          className="w-full bg-gradient-to-r from-blue-700 to-blue-600 hover:from-blue-600 hover:to-blue-500 text-white font-extrabold py-2.5 rounded-xl transition flex items-center justify-center gap-1.5 text-xs tracking-wide uppercase border border-yellow-400/20 shadow"
+                        >
+                          <Icons.Plus className="w-4 h-4 text-white stroke-[3]" />
+                          Inserisci Giocatore
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="bg-slate-900 p-5 rounded-2xl border border-slate-800 shadow-md">
+                      <h3 className="font-extrabold text-slate-101 text-sm flex items-center gap-2 border-b border-slate-800 pb-3 mb-4">
+                        <Icons.Users className="w-5 h-5 text-yellow-400" />
+                        Giocatori Disponibili ({masterPlayers.length})
+                      </h3>
+                      
+                      {masterPlayers.length === 0 ? (
+                        <p className="text-xs text-slate-500 italic py-10 text-center">Nessun giocatore registrato.</p>
+                      ) : (
+                        <div className="divide-y divide-slate-800 max-h-[380px] overflow-y-auto pr-1 space-y-1.5">
+                          {sortedMasterPlayers.map((player) => {
+                            const stats = getPlayerCallStatistics(player, matches);
+                            return (
+                              <div key={player.id} className="py-2.5 flex items-center justify-between transition hover:bg-slate-900/30 px-1.5 rounded-xl bg-slate-900/10 border border-slate-800/40">
+                                <div className="flex flex-col flex-1 min-w-0 pr-2">
+                                  <span className="font-bold text-slate-200 text-sm truncate leading-tight">{player.name}</span>
+                                  <span className="text-[10px] mt-1 flex flex-col gap-0.5">
+                                    {player.assignedTeam ? (
+                                      <span className={player.assignedTeam === 'team1' ? 'text-red-400 font-bold' : 'text-blue-400 font-bold'}>
+                                        Roster: {teams[player.assignedTeam]?.name} {player.isCalledUp === false && <span className="text-rose-400 font-black">(Escluso ❌)</span>}
+                                      </span>
+                                    ) : (
+                                      <span className="text-slate-400 font-medium">Libero / Non convocato ❌</span>
+                                    )}
+                                    <span className="text-slate-505 font-semibold text-[9px] uppercase tracking-wider">
+                                      Storico: <span className="text-emerald-500">{stats.called} Conv.</span> | <span className="text-rose-400">{stats.notCalled} Non Conv.</span>
+                                    </span>
+                                  </span>
+                                </div>
+                                
+                                <div className="flex items-center gap-2.5 shrink-0">
+                                  <div className="flex flex-col items-center">
+                                    <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Maglia</span>
+                                    <input
+                                      type="text"
+                                      maxLength="3"
+                                      placeholder="--"
+                                      value={player.jerseyNumber || ''}
+                                      onChange={(e) => {
+                                        const val = e.target.value.replace(/\D/g, ''); 
+                                        updatePlayerJersey(player.id, val);
+                                      }}
+                                      className="w-10 bg-slate-955 border border-slate-700 text-yellow-400 font-black rounded-lg text-center py-0.5 text-xs focus:outline-none focus:ring-1 focus:ring-yellow-400"
+                                      title="Modifica Numero di Maglia"
+                                    />
+                                  </div>
+
+                                  <div className="flex flex-col items-end gap-1">
+                                    <select
+                                      value={player.assignedTeam || ''}
+                                      onChange={(e) => handleAssignPlayer(player.id, e.target.value)}
+                                      className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-slate-202 focus:outline-none focus:ring-1 focus:ring-yellow-400 font-bold"
+                                      style={{ color: '#ffffff', backgroundColor: '#0f172a' }}
+                                    >
+                                      <option value="" style={{ color: '#ffffff', backgroundColor: '#0f172a' }}>Non convocato</option>
+                                      <option value="team1" style={{ color: '#ffffff', backgroundColor: '#0f172a' }}>{teamsWithPlayers.team1?.name}</option>
+                                      <option value="team2" style={{ color: '#ffffff', backgroundColor: '#0f172a' }}>{teamsWithPlayers.team2?.name}</option>
+                                    </select>
+
+                                    <button
+                                      onClick={() => deletePlayerFromMaster(player.id)}
+                                      className="p-1 text-slate-500 hover:text-rose-500 hover:bg-slate-800 rounded transition"
+                                      title="Elimina definitivamente"
+                                    >
+                                      <Icons.Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* SQUADRA 1 (ROSSA) */}
+                  <div className="bg-slate-950 rounded-2xl border border-slate-800 overflow-hidden shadow-xl flex flex-col lg:col-span-1">
+                    <div className="bg-red-600/10 border-b border-red-500/20 p-4 flex justify-between items-center">
+                      <div className="flex items-center gap-3">
+                        <span className="w-3.5 h-3.5 rounded-full bg-red-600 shadow-[0_0_8px_rgba(220,38,38,0.5)]"></span>
+                        <h3 className="font-extrabold text-red-400 tracking-wide">{teamsWithPlayers.team1?.name}</h3>
+                      </div>
+                      <span className="text-xs bg-slate-955 border border-red-800 text-red-400 px-2.5 py-1 rounded-full font-bold">
+                        {teamsWithPlayers.team1?.players.length} Roster
+                      </span>
+                    </div>
+
+                    <div className="flex border-b border-slate-800 bg-slate-900/20 p-1">
+                      <button
+                        onClick={() => setSubTabs(prev => ({ ...prev, team1: 'players' }))}
+                        className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 ${
+                          subTabs.team1 === 'players'
+                            ? 'bg-slate-950 text-yellow-400 border border-yellow-400/30 shadow-sm'
+                            : 'text-slate-400 hover:text-slate-202'
+                        }`}
+                      >
+                        <Icons.Users className="w-3.5 h-3.5" />
+                        Giocatori ({teamsWithPlayers.team1?.players.filter(p => p.isCalledUp !== false).length} Convocati)
+                      </button>
+                      <button
+                        onClick={() => setSubTabs(prev => ({ ...prev, team1: 'logistics' }))}
+                        className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 ${
+                          subTabs.team1 === 'logistics'
+                            ? 'bg-blue-900 text-yellow-400 border border-yellow-400/30 shadow-sm'
+                            : 'text-slate-400 hover:text-slate-202'
+                        }`}
+                      >
+                        <Icons.Clock className="w-3.5 h-3.5" />
+                        Logistica
+                      </button>
+                    </div>
+                    
+                    <div className="p-4 flex-1">
+                      {subTabs.team1 === 'players' ? (
+                        teamsWithPlayers.team1?.players.length === 0 ? (
+                          <div className="py-12 text-center text-slate-500 text-xs">
+                            Nessun convocato in questo gruppo. Utilizza l'anagrafica sulla sinistra per assegnare i ragazzi!
+                          </div>
+                        ) : (
+                          <div className="divide-y divide-slate-800 max-h-[420px] overflow-y-auto pr-1">
+                            {teamsWithPlayers.team1?.players.map((player) => (
+                              <div 
+                                key={player.id} 
+                                className={`py-3 flex items-center justify-between group transition rounded-xl px-1.5 ${
+                                  player.isCalledUp === false ? 'opacity-50 bg-slate-900/30' : 'hover:bg-slate-900/20'
+                                }`}
+                              >
+                                <div className="flex flex-col gap-1 min-w-0 flex-1 pr-2">
+                                  <span className="font-semibold text-slate-200 text-sm truncate">{player.name}</span>
+                                  <div className="flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setMasterPlayers(prev => prev.map(p => p.id === player.id ? { ...p, isCalledUp: p.isCalledUp === false } : p));
+                                        triggerNotification(`${player.name} è ora ${player.isCalledUp === false ? 'Convocato' : 'Escluso dalla partita'}`, 'info');
+                                      }}
+                                      className={`px-2 py-0.5 rounded text-[10px] font-black tracking-wide border transition uppercase ${
+                                        player.isCalledUp !== false 
+                                          ? 'bg-emerald-950/80 text-emerald-400 border-emerald-500/30' 
+                                          : 'bg-rose-950 text-rose-400 border-rose-500/30'
+                                      }`}
+                                    >
+                                      {player.isCalledUp !== false ? 'Convocato ✓' : 'Escluso ❌'}
+                                    </button>
+                                    {player.jerseyNumber && (
+                                      <span className="bg-slate-900 text-yellow-400 font-black px-1.5 py-0.5 rounded text-[10px] border border-slate-800">
+                                        N° {player.jerseyNumber}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <input
+                                    type="text"
+                                    maxLength="3"
+                                    placeholder="N°"
+                                    value={player.jerseyNumber || ''}
+                                    onChange={(e) => {
+                                      const val = e.target.value.replace(/\D/g, '');
+                                      updatePlayerJersey(player.id, val);
+                                    }}
+                                    className="w-8 bg-slate-900 border border-slate-800 text-yellow-400 font-bold rounded text-center py-0.5 text-[11px] focus:outline-none focus:ring-1 focus:ring-yellow-400"
+                                    title="Imposta maglia"
+                                  />
+
+                                  <button 
+                                    onClick={() => removePlayerCallUp(player.id)}
+                                    className="p-1.5 text-slate-500 hover:text-red-500 hover:bg-slate-800 rounded-lg transition"
+                                    title="Rimuovi"
+                                  >
+                                    <Icons.Trash2 className="w-4 h-4" />
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )
+                      ) : (
+                        <div className="space-y-4 text-left animate-fade-in">
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Avversario & Dettagli</label>
+                            <input 
+                              type="text"
+                              value={teamsWithPlayers.team1?.logistics?.teamsFacing || ''}
+                              onChange={(e) => updateLogistics('team1', 'teamsFacing', e.target.value)}
+                              placeholder="Es. Squadra Rossa vs Stella Rossa"
+                              className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-slate-101 placeholder:text-slate-600 focus:outline-none focus:ring-1 focus:ring-yellow-400 transition"
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div>
+                              <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5 flex justify-between items-center">
+                                <span>Data</span>
+                                {teamsWithPlayers.team1?.logistics?.matchDate && (
+                                  <span className="text-yellow-400 font-mono text-[10px] font-bold">
+                                    ({(() => {
+                                      const parts = teamsWithPlayers.team1.logistics.matchDate.split('-');
+                                      return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0].slice(-2)}` : '';
+                                    })()})
+                                  </span>
+                                )}
+                              </label>
+                              <input 
+                                type="date"
+                                value={teamsWithPlayers.team1?.logistics?.matchDate || ''}
+                                onChange={(e) => updateLogistics('team1', 'matchDate', e.target.value)}
+                                className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2.5 text-xs text-slate-101 focus:outline-none focus:ring-1 focus:ring-yellow-400"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Giorno</label>
+                              <select
+                                value={teamsWithPlayers.team1?.logistics?.matchDayOfWeek || ''}
+                                onChange={(e) => updateLogistics('team1', 'matchDayOfWeek', e.target.value)}
+                                className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2.5 text-xs text-slate-101 font-bold focus:outline-none focus:ring-1 focus:ring-yellow-400"
+                              >
+                                <option value="">Seleziona...</option>
+                                <option value="Lunedì">Lunedì</option>
+                                <option value="Martedì">Martedì</option>
+                                <option value="Mercoledì">Mercoledì</option>
+                                <option value="Giovedì">Giovedì</option>
+                                <option value="Venerdì">Venerdì</option>
+                                <option value="Sabato">Sabato</option>
+                                <option value="Domenica">Domenica</option>
+                              </select>
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5 flex items-center gap-1">Ora Inizio</label>
+                              <input 
+                                type="time"
+                                value={teamsWithPlayers.team1?.logistics?.kickoffTime || ''}
+                                onChange={(e) => updateLogistics('team1', 'kickoffTime', e.target.value)}
+                                className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2.5 text-xs text-slate-101 focus:outline-none focus:ring-1 focus:ring-yellow-400"
+                              />
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5 flex items-center gap-1"><Icons.MapPin className="w-3.5 h-3.5 text-red-400" /> Ritrovo al campo ore</label>
+                            <input 
+                              type="time"
+                              value={teamsWithPlayers.team1?.logistics?.pitchTime || ''}
+                              onChange={(e) => updateLogistics('team1', 'pitchTime', e.target.value)}
+                              className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-slate-101 focus:outline-none focus:ring-1 focus:ring-yellow-400"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Indirizzo del Campo</label>
+                            <input 
+                              type="text"
+                              value={teamsWithPlayers.team1?.logistics?.pitchAddress || ''}
+                              onChange={(e) => updateLogistics('team1', 'pitchAddress', e.target.value)}
+                              placeholder="Es. Via dei Pioppi, 12, Milano"
+                              className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-slate-101 placeholder:text-slate-600 focus:outline-none focus:ring-1 focus:ring-yellow-400 transition"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5 flex flex-col gap-1">
+                              <span className="flex items-center gap-1 text-red-500 text-sm font-black uppercase">
+                                <Icons.Car className="w-4 h-4 text-red-500" /> Murialdo
+                              </span>
+                              {isMurialdoActive(teamsWithPlayers.team1?.logistics?.murialdoTime) && (
+                                <span className="text-[11px] text-red-500 normal-case italic font-bold leading-tight">
+                                  Ritrovo al Murialdo per chi ha bisogno e per chi può dare un passaggio.
+                                </span>
+                              )}
+                            </label>
+                            <input 
+                              type="text"
+                              placeholder="Es. 14:45"
+                              value={teamsWithPlayers.team1?.logistics?.murialdoTime || ''}
+                              onChange={(e) => updateLogistics('team1', 'murialdoTime', e.target.value)}
+                              className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-slate-101 focus:outline-none focus:ring-1 focus:ring-yellow-400"
+                            />
+                          </div>
+
+                          <div className="p-3 bg-slate-900/60 rounded-xl border border-slate-800 text-center space-y-1">
+                            <p className="text-xs font-black text-red-500">Confermare presenza il prima possibile. È gradita massima puntualità.</p>
+                            <p className="font-black text-xs text-white">💙❤️ Forza Sporting Murialdo 💙❤️</p>
+                          </div>
+
+                          <button
+                            onClick={() => generateShareImage('team1')}
+                            disabled={isGenerating}
+                            className="w-full mt-2 bg-gradient-to-r from-blue-700 to-red-650 hover:from-blue-600 hover:to-red-550 disabled:opacity-50 text-white font-black py-3 px-4 rounded-xl flex items-center justify-center gap-2 transition-all shadow-lg text-sm border border-yellow-400/20"
+                          >
+                            {isGenerating ? <span className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent"></span> : <Icons.Award className="w-5 h-5 text-yellow-400" />}
+                            Esporta Match Card HD 📱
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* SQUADRA 2 (BLU) */}
+                  <div className="bg-slate-950 rounded-2xl border border-slate-800 overflow-hidden shadow-xl flex flex-col lg:col-span-1">
+                    <div className="bg-blue-600/10 border-b border-blue-500/20 p-4 flex justify-between items-center">
+                      <div className="flex items-center gap-3">
+                        <span className="w-3.5 h-3.5 rounded-full bg-blue-600 shadow-[0_0_8px_rgba(37,99,235,0.5)]"></span>
+                        <h3 className="font-extrabold text-blue-400 tracking-wide">{teamsWithPlayers.team2?.name}</h3>
+                      </div>
+                      <span className="text-xs bg-slate-955 border border-blue-800 text-blue-400 px-2.5 py-1 rounded-full font-bold">
+                        {teamsWithPlayers.team2?.players.length} Roster
+                      </span>
+                    </div>
+
+                    <div className="flex border-b border-slate-800 bg-slate-900/20 p-1">
+                      <button
+                        onClick={() => setSubTabs(prev => ({ ...prev, team2: 'players' }))}
+                        className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 ${
+                          subTabs.team2 === 'players'
+                            ? 'bg-slate-955 text-yellow-400 border border-yellow-400/30 shadow-sm'
+                            : 'text-slate-400 hover:text-slate-202'
+                        }`}
+                      >
+                        <Icons.Users className="w-3.5 h-3.5" />
+                        Giocatori ({teamsWithPlayers.team2?.players.filter(p => p.isCalledUp !== false).length} Convocati)
+                      </button>
+                      <button
+                        onClick={() => setSubTabs(prev => ({ ...prev, team2: 'logistics' }))}
+                        className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 ${
+                          subTabs.team2 === 'logistics'
+                            ? 'bg-blue-900 text-yellow-400 border border-yellow-400/30 shadow-sm'
+                            : 'text-slate-400 hover:text-slate-202'
+                        }`}
+                      >
+                        <Icons.Clock className="w-3.5 h-3.5" />
+                        Logistica
+                      </button>
+                    </div>
+                    
+                    <div className="p-4 flex-1">
+                      {subTabs.team2 === 'players' ? (
+                        teamsWithPlayers.team2?.players.length === 0 ? (
+                          <div className="py-12 text-center text-slate-500 text-xs">
+                            Nessun convocato in questo gruppo. Utilizza l'anagrafica sulla sinistra per assegnare i ragazzi!
+                          </div>
+                        ) : (
+                          <div className="divide-y divide-slate-800 max-h-[420px] overflow-y-auto pr-1">
+                            {teamsWithPlayers.team2?.players.map((player) => (
+                              <div 
+                                key={player.id} 
+                                className={`py-3 flex items-center justify-between group transition rounded-xl px-1.5 ${
+                                  player.isCalledUp === false ? 'opacity-50 bg-slate-900/30' : 'hover:bg-slate-900/20'
+                                }`}
+                              >
+                                <div className="flex flex-col gap-1 min-w-0 flex-1 pr-2">
+                                  <span className="font-semibold text-slate-202 text-sm truncate">{player.name}</span>
+                                  <div className="flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setMasterPlayers(prev => prev.map(p => p.id === player.id ? { ...p, isCalledUp: p.isCalledUp === false } : p));
+                                        triggerNotification(`${player.name} è ora ${player.isCalledUp === false ? 'Convocato' : 'Escluso dalla partita'}`, 'info');
+                                      }}
+                                      className={`px-2 py-0.5 rounded text-[10px] font-black tracking-wide border transition uppercase ${
+                                        player.isCalledUp !== false 
+                                          ? 'bg-emerald-950/80 text-emerald-400 border-emerald-500/30' 
+                                          : 'bg-rose-950 text-rose-400 border-rose-500/30'
+                                      }`}
+                                    >
+                                      {player.isCalledUp !== false ? 'Convocato ✓' : 'Escluso ❌'}
+                                    </button>
+                                    {player.jerseyNumber && (
+                                      <span className="bg-slate-900 text-yellow-400 font-black px-1.5 py-0.5 rounded text-[10px] border border-slate-800">
+                                        N° {player.jerseyNumber}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <input
+                                    type="text"
+                                    maxLength="3"
+                                    placeholder="N°"
+                                    value={player.jerseyNumber || ''}
+                                    onChange={(e) => {
+                                      const val = e.target.value.replace(/\D/g, '');
+                                      updatePlayerJersey(player.id, val);
+                                    }}
+                                    className="w-8 bg-slate-900 border border-slate-800 text-yellow-400 font-bold rounded text-center py-0.5 text-[11px] focus:outline-none focus:ring-1 focus:ring-yellow-400"
+                                    title="Imposta maglia"
+                                  />
+
+                                  <button 
+                                    onClick={() => removePlayerCallUp(player.id)}
+                                    className="p-1.5 text-slate-500 hover:text-red-500 hover:bg-slate-800 rounded-lg transition"
+                                    title="Rimuovi"
+                                  >
+                                    <Icons.Trash2 className="w-4 h-4" />
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )
+                      ) : (
+                        <div className="space-y-4 text-left animate-fade-in">
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Avversario & Dettagli</label>
+                            <input 
+                              type="text"
+                              value={teamsWithPlayers.team2?.logistics?.teamsFacing || ''}
+                              onChange={(e) => updateLogistics('team2', 'teamsFacing', e.target.value)}
+                              placeholder="Es. Squadra Blu vs Stella Rossa"
+                              className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-slate-101 placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-yellow-400"
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div>
+                              <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5 flex justify-between items-center">
+                                <span>Data</span>
+                                {teamsWithPlayers.team2?.logistics?.matchDate && (
+                                  <span className="text-yellow-400 font-mono text-[10px] font-bold">
+                                    ({(() => {
+                                      const parts = teamsWithPlayers.team2.logistics.matchDate.split('-');
+                                      return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0].slice(-2)}` : '';
+                                    })()})
+                                  </span>
+                                )}
+                              </label>
+                              <input 
+                                type="date"
+                                value={teamsWithPlayers.team2?.logistics?.matchDate || ''}
+                                onChange={(e) => updateLogistics('team2', 'matchDate', e.target.value)}
+                                className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2.5 text-xs text-slate-101 focus:outline-none focus:ring-1 focus:ring-yellow-400"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Giorno</label>
+                              <select
+                                value={teamsWithPlayers.team2?.logistics?.matchDayOfWeek || ''}
+                                onChange={(e) => updateLogistics('team2', 'matchDayOfWeek', e.target.value)}
+                                className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2.5 text-xs text-slate-101 font-bold focus:outline-none focus:ring-1 focus:ring-yellow-400"
+                              >
+                                <option value="">Seleziona...</option>
+                                <option value="Lunedì">Lunedì</option>
+                                <option value="Martedì">Martedì</option>
+                                <option value="Mercoledì">Mercoledì</option>
+                                <option value="Giovedì">Giovedì</option>
+                                <option value="Venerdì">Venerdì</option>
+                                <option value="Sabato">Sabato</option>
+                                <option value="Domenica">Domenica</option>
+                              </select>
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5 flex items-center gap-1">Ora Inizio</label>
+                              <input 
+                                type="time"
+                                value={teamsWithPlayers.team2?.logistics?.kickoffTime || ''}
+                                onChange={(e) => updateLogistics('team2', 'kickoffTime', e.target.value)}
+                                className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2.5 text-xs text-slate-101 focus:outline-none focus:ring-1 focus:ring-yellow-400"
+                              />
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5 flex items-center gap-1"><Icons.MapPin className="w-3.5 h-3.5 text-blue-400" /> Ritrovo al campo ore</label>
+                            <input 
+                              type="time"
+                              value={teamsWithPlayers.team2?.logistics?.pitchTime || ''}
+                              onChange={(e) => updateLogistics('team2', 'pitchTime', e.target.value)}
+                              className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-slate-101 focus:outline-none focus:ring-1 focus:ring-yellow-400"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Indirizzo del Campo</label>
+                            <input 
+                              type="text"
+                              value={teamsWithPlayers.team2?.logistics?.pitchAddress || ''}
+                              onChange={(e) => updateLogistics('team2', 'pitchAddress', e.target.value)}
+                              placeholder="Es. Via dei Pioppi, 12, Milano"
+                              className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-slate-101 placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-yellow-400"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5 flex flex-col gap-1">
+                              <span className="flex items-center gap-1 text-red-500 text-sm font-black uppercase">
+                                <Icons.Car className="w-4 h-4 text-red-500" /> Murialdo
+                              </span>
+                              {isMurialdoActive(teamsWithPlayers.team2?.logistics?.murialdoTime) && (
+                                <span className="text-[11px] text-red-500 normal-case italic font-bold leading-tight">
+                                  Ritrovo al Murialdo per chi ha bisogno e per chi può dare un passaggio.
+                                </span>
+                              )}
+                            </label>
+                            <input 
+                              type="text"
+                              placeholder="Es. 09:15"
+                              value={teamsWithPlayers.team2?.logistics?.murialdoTime || ''}
+                              onChange={(e) => updateLogistics('team2', 'murialdoTime', e.target.value)}
+                              className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-slate-101 focus:outline-none focus:ring-1 focus:ring-yellow-400"
+                            />
+                          </div>
+
+                          <div className="p-3 bg-slate-900/60 rounded-xl border border-slate-800 text-center space-y-1">
+                            <p className="text-xs font-black text-red-500">Confermare presenza il prima possibile. È gradita massima puntualità.</p>
+                            <p className="font-black text-xs text-white">💙❤️ Forza Sporting Murialdo 💙❤️</p>
+                          </div>
+
+                          <button
+                            onClick={() => generateShareImage('team2')}
+                            disabled={isGenerating}
+                            className="w-full mt-2 bg-gradient-to-r from-blue-700 to-red-650 hover:from-blue-600 hover:to-red-550 disabled:opacity-50 text-white font-black py-3 px-4 rounded-xl flex items-center justify-center gap-2 transition-all shadow-lg text-sm border border-yellow-400/20"
+                          >
+                            {isGenerating ? <span className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent"></span> : <Icons.Award className="w-5 h-5 text-yellow-400" />}
+                            Esporta Match Card HD 📱
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                </div>
+              </div>
+            )}
+
+            {/* ================= TAB 2: PARTITE & CRONOMETRO ================= */}
+            {activeTab === 'partite' && (
+              <div className="space-y-6">
+                <div className="flex bg-slate-900 p-1.5 rounded-2xl border border-slate-800 gap-2">
+                  {matches.map((match, idx) => (
+                    <button
+                      key={match.id}
+                      onClick={() => setActiveMatchIndex(idx)}
+                      className={`flex-1 py-3 px-4 rounded-xl text-sm font-bold transition-all flex items-center justify-center gap-2 ${
+                        activeMatchIndex === idx 
+                          ? 'bg-slate-950 border border-yellow-400/30 text-yellow-400 shadow'
+                          : 'text-slate-400 hover:text-slate-202'
+                      }`}
+                    >
+                      <Icons.Clock className="w-4 h-4" />
+                      {match.name}
+                      <span className={`w-2 h-2 rounded-full ${
+                        match.status === 'In Corso' ? 'bg-yellow-400 animate-pulse' :
+                        match.status === 'Terminata' ? 'bg-rose-500' : 'bg-slate-600'
+                      }`} />
+                    </button>
+                  ))}
+                </div>
+
+                {(() => {
+                  const match = matches[activeMatchIndex];
+                  if (!match) return <p className="text-center text-slate-400">Nessuna partita attiva.</p>;
+                  const ourTeam = teamsWithPlayers[match.ourTeamKey] || { name: 'Squadra', players: [] };
+                  const isHome = match.isHome;
+                  const currentTeamKey = match.ourTeamKey;
+                  const currentLeagueMatches = leagueMatches[currentTeamKey] || [];
+                  const actualConvocati = ourTeam.players.filter(p => p.isCalledUp !== false);
+
+                  return (
+                    <div className="space-y-6">
+                      
+                      <div className="bg-slate-900 p-5 rounded-2xl border border-slate-800 shadow-md">
+                        <h3 className="text-xs font-bold text-yellow-400 uppercase tracking-wider mb-4 flex items-center gap-2">
+                          <Icons.Settings className="w-4 h-4" /> Impostazioni {match.name}
+                        </h3>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Squadra In Campo</label>
+                            <select
+                              value={match.ourTeamKey}
+                              onChange={(e) => changeOurTeamKey(match.id, e.target.value)}
+                              className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-slate-101 focus:outline-none focus:ring-1 focus:ring-yellow-400"
+                              style={{ color: '#ffffff', backgroundColor: '#0f172a' }}
+                            >
+                              <option value="team1" style={{ color: '#ffffff', backgroundColor: '#0f172a' }}>{teamsWithPlayers.team1?.name}</option>
+                              <option value="team2" style={{ color: '#ffffff', backgroundColor: '#0f172a' }}>{teamsWithPlayers.team2?.name}</option>
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Squadra Avversaria</label>
+                            <input
+                              type="text"
+                              value={match.opponentName}
+                              onChange={(e) => updateOpponentName(match.id, e.target.value)}
+                              placeholder="Inserisci squadra avversaria"
+                              className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-slate-101 focus:outline-none focus:ring-1 focus:ring-yellow-400"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Località</label>
+                            <div className="grid grid-cols-2 bg-slate-900 p-1 rounded-xl border border-slate-700">
+                              <button
+                                type="button"
+                                onClick={() => toggleLocation(match.id, true)}
+                                className={`text-xs py-2 rounded-lg font-bold transition-all flex items-center justify-center gap-1.5 ${isHome ? 'bg-blue-600 text-white font-black' : 'text-slate-400'}`}
+                              >
+                                <Icons.Home className="w-3.5 h-3.5" />
+                                Casa
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => toggleLocation(match.id, false)}
+                                className={`text-xs py-2 rounded-lg font-bold transition-all flex items-center justify-center gap-1.5 ${!isHome ? 'bg-blue-600 text-white font-black' : 'text-slate-400'}`}
+                              >
+                                <Icons.MapPin className="w-3.5 h-3.5" />
+                                Fuori
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* SEGNAPUNTI GARA */}
+                      <div className="bg-gradient-to-b from-slate-900 to-slate-900 border border-slate-800 rounded-3xl p-6 shadow-xl relative overflow-hidden">
+                        <div className="flex justify-between items-center mb-6">
+                          <span className="text-[10px] sm:text-xs font-bold text-slate-400 tracking-wider uppercase flex items-center gap-1.5 bg-slate-900 px-3 py-1 rounded-full border border-slate-800">
+                            <Icons.Clock className="w-3.5 h-3.5 text-yellow-400" /> {match.name}
+                          </span>
+                          <div className="flex items-center gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800">
+                            {['Non Iniziata', 'In Corso', 'Terminata'].map((st) => (
+                              <button
+                                key={st}
+                                onClick={() => updateMatchStatus(match.id, st)}
+                                className={`text-[10px] sm:text-xs px-2.5 py-1 rounded-lg font-bold transition-all ${match.status === st ? 'bg-slate-800 text-yellow-400' : 'text-slate-500'}`}
+                              >
+                                {st === 'Non Iniziata' ? 'Pianificata' : st === 'In Corso' ? 'Live' : 'Finita'}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-col items-center bg-slate-900/80 border border-slate-800 rounded-2xl p-4 max-w-sm mx-auto mb-6">
+                          <div className="flex items-center gap-2 mb-2">
+                            <span className="text-[10px] font-bold text-slate-400 uppercase">Tempo:</span>
+                            <div className="flex gap-1">
+                              {[1, 2, 3].map((pNum) => (
+                                <button
+                                  key={pNum}
+                                  type="button"
+                                  onClick={() => switchPeriod(match.id, pNum)}
+                                  className={`text-xs px-2.5 py-0.5 rounded font-black ${match.currentPeriod === pNum ? 'bg-yellow-400 text-slate-950' : 'bg-slate-800 text-slate-400'}`}
+                                >
+                                  {pNum}° T
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-3 font-mono text-3xl font-black text-slate-101">
+                            <Icons.Clock className={`w-6 h-6 ${match.isTimerRunning ? 'text-yellow-400 animate-pulse' : 'text-slate-500'}`} />
+                            <span>{formatTime(match.elapsedSeconds || 0)}</span>
+                          </div>
+
+                          <div className="flex items-center gap-2 mt-3">
+                            <button type="button" onClick={() => adjustTimer(match.id, -60)} className="px-2 py-1 bg-slate-800 text-slate-300 rounded text-[11px] font-bold">-1m</button>
+                            <button type="button" onClick={() => toggleTimer(match.id)} className={`px-4 py-1 rounded-lg text-xs font-black ${match.isTimerRunning ? 'bg-red-600 text-white' : 'bg-blue-600 text-white'}`}>
+                              {match.isTimerRunning ? 'Pausa' : 'Avvia'}
+                            </button>
+                            <button type="button" onClick={() => resetTimer(match.id)} className="px-2 py-1 bg-slate-800 text-rose-500 rounded text-[11px] font-bold">Reset</button>
+                            <button type="button" onClick={() => adjustTimer(match.id, 60)} className="px-2 py-1 bg-slate-800 text-slate-300 rounded text-[11px] font-bold">+1m</button>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-3 items-center py-4 text-center">
+                          <div>
+                            <span className={`inline-block w-3.5 h-3.5 rounded-full ${match.ourTeamKey === 'team1' ? 'bg-red-600' : 'bg-blue-600'} mb-2`}></span>
+                            <h4 className="font-black text-base sm:text-lg text-slate-101">{isHome ? ourTeam.name : (match.opponentName || 'Avversario')}</h4>
+                          </div>
+
+                          <div className="flex flex-col items-center justify-center">
+                            <div className="bg-slate-900 border-2 border-slate-800 px-5 py-2.5 rounded-2xl flex items-center gap-3 font-mono text-3xl font-black">
+                              <span>{isHome ? match.ourScore : match.opponentScore}</span>
+                              <span className="text-slate-600">-</span>
+                              <span>{isHome ? match.opponentScore : match.ourScore}</span>
+                            </div>
+                          </div>
+
+                          <div>
+                            <span className="inline-block w-3.5 h-3.5 rounded-full bg-slate-600 mb-2"></span>
+                            <h4 className="font-black text-base sm:text-lg text-slate-101">{isHome ? (match.opponentName || 'Avversario') : ourTeam.name}</h4>
+                          </div>
+                        </div>
+
+                        <div className="flex gap-4 justify-center mt-4 text-xs text-slate-400 font-bold bg-slate-900 py-2 px-4 rounded-xl border border-slate-800 max-w-md mx-auto">
+                          <div>1° Tempo: <span className="text-yellow-400">{match.periodScores?.[1]?.us || 0} - {match.periodScores?.[1]?.opp || 0}</span></div>
+                          <div>2° Tempo: <span className="text-yellow-400">{match.periodScores?.[2]?.us || 0} - {match.periodScores?.[2]?.opp || 0}</span></div>
+                          <div>3° Tempo: <span className="text-yellow-400">{match.periodScores?.[3]?.us || 0} - {match.periodScores?.[3]?.opp || 0}</span></div>
+                        </div>
+
+                        <div className="mt-6 pt-5 border-t border-slate-800 flex flex-col gap-3">
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <button
+                              onClick={() => openGoalModal(match.id)}
+                              disabled={actualConvocati.length === 0}
+                              className="bg-slate-955 border border-yellow-400/30 text-yellow-400 font-bold py-3 px-4 rounded-xl flex items-center justify-center gap-2 transition disabled:opacity-40"
+                            >
+                              <Icons.Plus className="w-4 h-4" />
+                              Registra Gol {ourTeam.name} ({match.currentPeriod}° T)
+                            </button>
+                            
+                            <div className="bg-slate-900 border border-slate-800 rounded-xl p-2 flex items-center justify-between">
+                              <span className="text-xs font-bold text-slate-400 pl-2">Gol Avversari ({match.currentPeriod}°T):</span>
+                              <div className="flex gap-2">
+                                <button onClick={() => adjustOpponentScore(match.id, -1)} className="bg-slate-800 text-slate-303 w-7 h-7 rounded-lg flex items-center justify-center font-bold text-sm">-</button>
+                                <span className="w-6 text-center font-mono font-bold text-slate-200">{match.periodScores?.[match.currentPeriod]?.opp || 0}</span>
+                                <button onClick={() => adjustOpponentScore(match.id, 1)} className="bg-slate-800 text-slate-300 w-7 h-7 rounded-lg flex items-center justify-center font-bold text-sm">+</button>
+                              </div>
+                            </div>
+                          </div>
+
+                          {actualConvocati.length === 0 && (
+                            <p className="text-xs text-red-400 text-center font-semibold mt-1 animate-pulse">
+                              ⚠️ Nessun giocatore marcato come "Convocato" per questa partita! Attiva almeno un ragazzo dalla tab Convocazioni.
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* CRONOLOGIA EVENTI MATCH */}
+                      <div className="bg-slate-955 border border-slate-800 rounded-2xl p-5 shadow-md">
+                        <h3 className="font-extrabold text-slate-202 mb-4 flex items-center gap-2">⚽' Cronologia Marcatori</h3>
+                        {match.events.length === 0 ? (
+                          <p className="text-center text-slate-500 py-10 text-xs">Nessun gol registrato.</p>
+                        ) : (
+                          <div className="space-y-2">
+                            {match.events.map((event) => (
+                              <div key={event.id} className="flex items-center justify-between p-3 rounded-xl border border-slate-800 bg-slate-900/40">
+                                <div className="flex items-center gap-3">
+                                  <span className="px-2 py-1 rounded bg-slate-800 font-mono text-xs font-bold text-yellow-400">{event.minute}:{event.second}</span>
+                                  <span className="text-xs font-bold text-slate-303">
+                                    ⚽ {event.scorerName} ({event.period}° Tempo)
+                                    {event.assistName && ` — 👟 Assist: ${event.assistName}`}
+                                  </span>
+                                </div>
+                                <button onClick={() => removeGoalEvent(match.id, event.id)} className="p-1 text-slate-500 hover:text-rose-500"><Icons.Trash2 className="w-4 h-4" /></button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* ALTRE PARTITE GIRONE */}
+                      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-md">
+                        <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 mb-4">
+                          <h3 className="font-extrabold text-slate-200">Girone {ourTeam.name} - Altre Partite</h3>
+                          <button onClick={() => addLeagueMatch(currentTeamKey)} className="bg-gradient-to-r from-blue-700 to-blue-650 hover:from-blue-600 border border-yellow-400/25 text-white font-black px-4 py-2 rounded-xl text-xs flex items-center gap-1.5 transition">
+                            <Icons.Plus className="w-4 h-4" /> Aggiungi Partita Girone
+                          </button>
+                        </div>
+
+                        {currentLeagueMatches.length === 0 ? (
+                          <p className="text-center text-slate-500 py-8 text-xs border border-dashed border-slate-800 rounded-xl">Nessun altro incontro registrato.</p>
+                        ) : (
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            {currentLeagueMatches.map((lm, idx) => (
+                              <div key={lm.id} className="p-4 bg-slate-950 rounded-xl border border-slate-800 flex flex-col gap-3">
+                                <div className="flex justify-between items-center text-xs">
+                                  <span className="font-bold text-slate-500">Incontro {idx + 1}</span>
+                                  <button onClick={() => removeLeagueMatch(currentTeamKey, lm.id)} className="text-slate-505 hover:text-rose-500"><Icons.Trash2 className="w-4 h-4" /></button>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <input 
+                                    type="text" 
+                                    value={lm.teamA} 
+                                    onChange={(e) => updateLeagueMatch(currentTeamKey, lm.id, 'teamA', e.target.value)} 
+                                    placeholder="Casa" 
+                                    className="bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs text-white w-1/3 text-center font-bold placeholder:text-slate-500 focus:outline-none focus:border-yellow-400" 
+                                  />
+                                  <input 
+                                    type="number" 
+                                    value={lm.scoreA} 
+                                    onChange={(e) => updateLeagueMatch(currentTeamKey, lm.id, 'scoreA', parseInt(e.target.value, 10) || 0)} 
+                                    className="bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs text-yellow-400 font-black text-center w-12 focus:outline-none focus:border-yellow-400" 
+                                  />
+                                  <span className="text-slate-400 font-extrabold">-</span>
+                                  <input 
+                                    type="number" 
+                                    value={lm.scoreB} 
+                                    onChange={(e) => updateLeagueMatch(currentTeamKey, lm.id, 'scoreB', parseInt(e.target.value, 10) || 0)} 
+                                    className="bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs text-yellow-400 font-black text-center w-12 focus:outline-none focus:border-yellow-400" 
+                                  />
+                                  <input 
+                                    type="text" 
+                                    value={lm.teamB} 
+                                    onChange={(e) => updateLeagueMatch(currentTeamKey, lm.id, 'teamB', e.target.value)} 
+                                    placeholder="Fuori" 
+                                    className="bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs text-white w-1/3 text-center font-bold placeholder:text-slate-500 focus:outline-none focus:border-yellow-400" 
+                                  />
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                    </div>
+                  );
+                })()}
+
+              </div>
+            )}
+
+            {/* ================= TAB 3: STATISTICHE, ARCHIVIAZIONE E PODI ================= */}
+            {activeTab === 'statistiche' && (
+              <div className="space-y-6">
+
+                {/* BARRA TERMINAZIONE ED AZZERAMENTO CAMPIONATO */}
+                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl flex flex-col sm:flex-row items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <h3 className="font-extrabold text-white text-lg flex items-center gap-2">
+                      <Icons.Trophy className="text-amber-400 w-5 h-5" />
+                      Concludi Campionato Attivo
+                    </h3>
+                    <p className="text-xs text-slate-400">
+                      Archivia i risultati, i primi 3 posti (classifica, marcatori, assistman) e il registro delle mancate convocazioni. L'edizione in corso verrà resettata per ridistribuire liberamente la rosa.
+                    </p>
+                  </div>
+                  
+                  <div className="flex flex-wrap gap-2 shrink-0">
+                    <button
+                      onClick={() => setShowTerminateModal(true)}
+                      className="bg-gradient-to-r from-red-650 to-red-500 hover:from-red-600 hover:to-red-400 text-white font-black px-5 py-3 rounded-xl text-sm transition shadow-lg border border-yellow-400/20"
+                    >
+                      🏆 Termina Campionato
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  {/* CLASSIFICA ROSSA */}
+                  <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+                    <div className="bg-slate-900 border-b border-slate-800 p-5 flex items-center justify-between">
+                      <div className="flex items-center gap-3">
+                        <Icons.Trophy className="w-5 h-5 text-red-500" />
+                        <h3 className="font-extrabold text-slate-100 text-sm">Classifica {teamsWithPlayers.team1?.name}</h3>
+                      </div>
+                    </div>
+
+                    <div className="p-4 overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead>
+                          <tr className="border-b border-slate-800 text-slate-500 text-[10px] font-bold uppercase">
+                            <th className="py-2.5 px-2 text-center w-8">Pos</th>
+                            <th className="py-2.5 px-2">Squadra</th>
+                            <th className="py-2.5 px-2 text-center font-bold text-slate-200">PT</th>
+                            <th className="py-2.5 px-2 text-center">PG</th>
+                            <th className="py-2.5 px-2 text-center">V</th>
+                            <th className="py-2.5 px-2 text-center">N</th>
+                            <th className="py-2.5 px-2 text-center">P</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-800/40">
+                          {getStandings('team1').map((team, idx) => {
+                            const isOurTeam = team.name === teamsWithPlayers.team1?.name;
+                            return (
+                              <tr key={idx} className={`hover:bg-slate-900/40 transition ${isOurTeam ? 'bg-red-955/20 font-bold border-l-4 border-l-red-500' : ''}`}>
+                                <td className="py-3 px-2 text-center font-bold text-slate-400">{idx + 1}</td>
+                                <td className="py-3 px-2 font-semibold text-slate-200">{team.name}</td>
+                                <td className="py-3 px-2 text-center font-black text-amber-400 text-sm">{team.pts}</td>
+                                <td className="py-3 px-2 text-center text-slate-400">{team.pg}</td>
+                                <td className="py-3 px-2 text-center text-slate-400">{team.v}</td>
+                                <td className="py-3 px-2 text-center text-slate-400">{team.p}</td>
+                                <td className="py-3 px-2 text-center text-slate-400">{team.s}</td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {/* CLASSIFICA BLU */}
+                  <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+                    <div className="bg-slate-900 border-b border-slate-800 p-5 flex items-center justify-between">
+                      <div className="flex items-center gap-3">
+                        <Icons.Trophy className="w-5 h-5 text-blue-500" />
+                        <h3 className="font-extrabold text-slate-101 text-sm">Classifica {teamsWithPlayers.team2?.name}</h3>
+                      </div>
+                    </div>
+
+                    <div className="p-4 overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead>
+                          <tr className="border-b border-slate-800 text-slate-500 text-[10px] font-bold uppercase">
+                            <th className="py-2.5 px-2 text-center w-8">Pos</th>
+                            <th className="py-2.5 px-2">Squadra</th>
+                            <th className="py-2.5 px-2 text-center font-bold text-slate-200 font-black">PT</th>
+                            <th className="py-2.5 px-2 text-center">PG</th>
+                            <th className="py-2.5 px-2 text-center">V</th>
+                            <th className="py-2.5 px-2 text-center">N</th>
+                            <th className="py-2.5 px-2 text-center">P</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-800/40">
+                          {getStandings('team2').map((team, idx) => {
+                            const isOurTeam = team.name === teamsWithPlayers.team2?.name;
+                            return (
+                              <tr key={idx} className={`hover:bg-slate-900/40 transition ${isOurTeam ? 'bg-blue-955/20 font-bold border-l-4 border-l-blue-500' : ''}`}>
+                                <td className="py-3 px-2 text-center font-bold text-slate-400">{idx + 1}</td>
+                                <td className="py-3 px-2 font-semibold text-slate-200">{team.name}</td>
+                                <td className="py-3 px-2 text-center font-black text-amber-400 text-sm">{team.pts}</td>
+                                <td className="py-3 px-2 text-center text-slate-400">{team.pg}</td>
+                                <td className="py-3 px-2 text-center text-slate-400">{team.v}</td>
+                                <td className="py-3 px-2 text-center text-slate-400">{team.p}</td>
+                                <td className="py-3 px-2 text-center text-slate-400">{team.s}</td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+
+                {/* CLASSIFICA MARCATORI & ASSIST */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+                    <h3 className="font-extrabold text-slate-100 mb-4 flex items-center gap-2">⚽ Classifica Marcatori</h3>
+                    {topScorers.length === 0 ? (
+                      <p className="text-center text-slate-500 py-10 text-xs">Nessun goal registrato.</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {topScorers.map((player, idx) => (
+                          <div key={idx} className="flex justify-between items-center p-3 bg-slate-950 rounded-xl border border-slate-800">
+                            <span className="text-xs font-bold text-slate-200">{idx + 1}. {player.name} <span className={`text-[10px] ${player.color}`}>{player.team}</span></span>
+                            <span className="font-mono text-sm font-black text-yellow-400">{player.goals} Gol</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+                    <h3 className="font-extrabold text-slate-100 mb-4 flex items-center gap-2">👟 Classifica Assist</h3>
+                    {topAssists.length === 0 ? (
+                      <p className="text-center text-slate-500 py-10 text-xs">Nessun assist registrato.</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {topAssists.map((player, idx) => (
+                          <div key={idx} className="flex justify-between items-center p-3 bg-slate-955 rounded-xl border border-slate-800">
+                            <span className="text-xs font-bold text-slate-200">{idx + 1}. {player.name} <span className={`text-[10px] ${player.color}`}>{player.team}</span></span>
+                            <span className="font-mono text-sm font-black text-sky-400">{player.assists} Assist</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* ARCHIVIO STORICO */}
+                {history.length > 0 && (
+                  <div className="bg-slate-950 border border-slate-800 rounded-2xl p-6 shadow-md space-y-6">
+                    <h3 className="font-extrabold text-slate-202 flex items-center gap-2 border-b border-slate-800 pb-3">
+                      <Icons.History className="w-5 h-5 text-yellow-400" />
+                      Archivio Storico Podi & Classifiche
+                    </h3>
+
+                    <div className="space-y-6">
+                      {history.map((hist) => (
+                        <div key={hist.id} className="p-5 bg-slate-900/40 rounded-xl border border-slate-800 flex flex-col gap-4 relative">
+                          <button
+                            onClick={() => setDeleteHistModal({ isOpen: true, histId: hist.id })}
+                            className="absolute top-4 right-4 p-1.5 bg-slate-800 hover:bg-rose-950/40 text-slate-400 hover:text-rose-500 rounded-lg transition"
+                            title="Elimina"
+                          >
+                            <Icons.Trash2 className="w-4 h-4" />
+                          </button>
+
+                          <div className="border-b border-slate-800 pb-2">
+                            <span className="text-xs font-black text-amber-500 uppercase tracking-widest">{hist.champName}</span>
+                            <span className="text-xs text-slate-500 block mt-0.5">Terminato il {hist.date}</span>
+                          </div>
+
+                          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                            <div className="space-y-3">
+                              <p className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1">🏆 Podio Classifiche</p>
+                              <div className="space-y-2 text-xs">
+                                <div className="bg-slate-950 p-2.5 rounded-lg border border-slate-800">
+                                  <p className="text-[10px] font-bold text-red-400 uppercase mb-1">Girone {teamsWithPlayers.team1?.name}</p>
+                                  {hist.standingsTeam1?.map((t, idx) => (
+                                    <div key={idx} className="flex justify-between items-center py-0.5">
+                                      <span>{idx + 1}. {t.name}</span>
+                                      <span className="font-mono text-amber-400">{t.pts} PT</span>
+                                    </div>
+                                  ))}
+                                </div>
+                                <div className="bg-slate-950 p-2.5 rounded-lg border border-slate-800">
+                                  <p className="text-[10px] font-bold text-blue-400 uppercase mb-1">Girone {teamsWithPlayers.team2?.name}</p>
+                                  {hist.standingsTeam2?.map((t, idx) => (
+                                    <div key={idx} className="flex justify-between items-center py-0.5">
+                                      <span>{idx + 1}. {t.name}</span>
+                                      <span className="font-mono text-amber-400">{t.pts} PT</span>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="space-y-3">
+                              <p className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1">⚽ Podio Marcatori (Gol)</p>
+                              <div className="space-y-2 text-xs">
+                                <div className="bg-slate-950 p-2.5 rounded-lg border border-slate-800">
+                                  <p className="text-[10px] font-bold text-red-400 uppercase mb-1">Squadra Rossa (Top 3)</p>
+                                  {hist.scorersTeam1?.map((p, idx) => (
+                                    <div key={idx} className="flex justify-between items-center py-0.5">
+                                      <span>{idx + 1}. {p.name}</span>
+                                      <span className="font-mono text-yellow-400">{p.goals} G</span>
+                                    </div>
+                                  ))}
+                                </div>
+                                <div className="bg-slate-950 p-2.5 rounded-lg border border-slate-800">
+                                  <p className="text-[10px] font-bold text-blue-400 uppercase mb-1">Squadra Blu (Top 3)</p>
+                                  {hist.scorersTeam2?.map((p, idx) => (
+                                    <div key={idx} className="flex justify-between items-center py-0.5">
+                                      <span>{idx + 1}. {p.name}</span>
+                                      <span className="font-mono text-yellow-400">{p.goals} G</span>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="space-y-3">
+                              <p className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1">👟 Podio Assistman</p>
+                              <div className="space-y-2 text-xs">
+                                <div className="bg-slate-950 p-2.5 rounded-lg border border-slate-800">
+                                  <p className="text-[10px] font-bold text-red-400 uppercase mb-1">Squadra Rossa (Top 3)</p>
+                                  {hist.assistsTeam1?.map((p, idx) => (
+                                    <div key={idx} className="flex justify-between items-center py-0.5">
+                                      <span>{idx + 1}. {p.name}</span>
+                                      <span className="font-mono text-sky-400">{p.assists} A</span>
+                                    </div>
+                                  ))}
+                                </div>
+                                <div className="bg-slate-955 p-2.5 rounded-lg border border-slate-800">
+                                  <p className="text-[10px] font-bold text-blue-400 uppercase mb-1">Squadra Blu (Top 3)</p>
+                                  {hist.assistsTeam2?.map((p, idx) => (
+                                    <div key={idx} className="flex justify-between items-center py-0.5">
+                                      <span>{idx + 1}. {p.name}</span>
+                                      <span className="font-mono text-sky-400">{p.assists} A</span>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+              </div>
+            )}
+
+          </main>
+
+          {/* --- CARDS NASCOSTE PER ESPORTAZIONE IMMAGINE --- */}
+          <div className="pointer-events-none absolute left-[-9999px] top-0 w-[600px] overflow-hidden z-[-100]">
+            {['team1', 'team2'].map((teamKey) => {
+              const team = teamsWithPlayers[teamKey];
+              if (!team) return null;
+              const log = team.logistics || {};
+              const isMurialdoActiveForCard = isMurialdoActive(log.murialdoTime);
+              const activePlayers = team.players.filter(p => p.isCalledUp !== false);
+
+              return (
+                <div key={teamKey} id={`share-card-${teamKey}`} className="w-[600px] min-h-[900px] bg-slate-950 p-8 rounded-3xl border-4 border-slate-800 flex flex-col justify-between text-left font-sans mb-12" style={{ color: '#f8fafc' }}>
+                  <div>
+                    <div className="flex justify-between items-center border-b border-slate-800 pb-4 mb-6">
+                      <div className="flex items-center gap-3">
+                        <svg className="w-10 h-12 drop-shadow-md" viewBox="0 0 100 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+                          <defs>
+                            <clipPath id={`shield-clip-card-export-${teamKey}`}>
+                              <path d="M15 15 C 15 15, 50 8, 85 15 C 85 45, 80 82, 50 106 C 20 82, 15 45, 15 15 Z" />
+                            </clipPath>
+                          </defs>
+                          <path d="M10 10 C 10 10, 50 2, 90 10 C 90 45, 85 90, 50 115 C 15 90, 10 45, 10 10 Z" fill="#0c4da2" stroke="#f6ce15" strokeWidth="4.5" strokeLinejoin="round"/>
+                          <path d="M15 15 C 15 15, 50 8, 85 15 C 85 45, 80 82, 50 106 C 20 82, 15 45, 15 15 Z" fill="none" stroke="#f6ce15" strokeWidth="1.5"/>
+                          <g clipPath={`url(#shield-clip-card-export-${teamKey})`}>
+                            <rect x="18" y="47" width="6" height="65" fill="#d91d24" />
+                            <rect x="28" y="47" width="6" height="65" fill="#d91d24" />
+                            <rect x="38" y="47" width="6" height="65" fill="#d91d24" />
+                            <rect x="48" y="47" width="4" height="65" fill="#d91d24" />
+                            <rect x="56" y="47" width="6" height="65" fill="#d91d24" />
+                            <rect x="66" y="47" width="6" height="65" fill="#d91d24" />
+                            <rect x="76" y="47" width="6" height="65" fill="#d91d24" />
+                          </g>
+                          <text x="50" y="25" fill="#ffffff" fontSize="7" fontWeight="bold" textAnchor="middle" fontFamily="system-ui, sans-serif">ASD</text>
+                          <text x="50" y="35" fill="#ffffff" fontSize="11" fontWeight="900" textAnchor="middle" fontFamily="'Arial Black', Impact, sans-serif">SPORTING</text>
+                          <text x="50" y="45" fill="#ffffff" fontSize="11" fontWeight="900" textAnchor="middle" fontFamily="'Arial Black', Impact, sans-serif">MURIALDO</text>
+                          <text x="50" y="53" fill="#ffffff" fontSize="8" fontWeight="bold" textAnchor="middle" fontFamily="system-ui, sans-serif">2018</text>
+                        </svg>
+                        <div>
+                          <h4 className="text-xl font-black tracking-tight text-white uppercase leading-none">Sporting Murialdo</h4>
+                          <p className="text-[10px] text-yellow-400 font-bold uppercase tracking-wider mt-1">Match Day Card</p>
+                        </div>
+                      </div>
+                      <span className={`inline-block px-4 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider ${teamKey === 'team1' ? 'bg-slate-900 text-red-400 border border-red-800' : 'bg-slate-900 text-blue-400 border border-blue-800'}`}>
+                        {team.name}
+                      </span>
+                    </div>
+
+                    <div className="bg-slate-900 p-6 rounded-2xl border border-slate-800 mb-6 text-center">
+                      <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">PARTITA IN PROGRAMMA</p>
+                      <h2 className="text-2xl font-black text-slate-100 px-2 leading-tight">{log.teamsFacing || 'Incontro da definire'}</h2>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4 mb-6">
+                      <div className="bg-slate-900 p-4 rounded-xl border border-slate-800">
+                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Data & Giorno</p>
+                        <p className="text-sm font-black">📅 {log.matchDate ? log.matchDate.split('-').reverse().join('/') : '-'}</p>
+                        {log.matchDayOfWeek && <p className="text-xs font-bold text-slate-300 mt-1">🗓️ {log.matchDayOfWeek}</p>}
+                      </div>
+                      <div className="bg-slate-900 p-4 rounded-xl border border-slate-800">
+                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Ora Inizio</p>
+                        <p className="text-sm font-black text-emerald-400">⏱️ {log.kickoffTime || 'Da definire'}</p>
+                      </div>
+                      <div className={`bg-slate-900 p-4 rounded-xl border border-slate-800 ${!isMurialdoActiveForCard ? 'col-span-2' : ''}`}>
+                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Ritrovo al Campo</p>
+                        <p className="text-sm font-black text-red-400">📍 {log.pitchTime || '-'}</p>
+                        {log.pitchAddress && <p className="text-[11px] text-slate-400 mt-1 italic">{log.pitchAddress}</p>}
+                      </div>
+                      {isMurialdoActiveForCard && (
+                        <div className="bg-slate-900 p-4 rounded-xl border border-slate-800">
+                          <p className="text-xs font-black text-red-500 uppercase tracking-wider mb-1">Passaggi / Ritrovo Murialdo</p>
+                          <p className="text-sm font-black text-sky-400">🚗 {log.murialdoTime}</p>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="bg-slate-900 p-6 rounded-2xl border border-slate-800 mb-6">
+                      <h3 className="text-xs font-black text-slate-300 uppercase tracking-wider border-b border-slate-800 pb-2 mb-4">👥 GIOCATORI CONVOCATI ({activePlayers.length})</h3>
+                      <div className="grid grid-cols-2 gap-x-6 gap-y-3 text-xs">
+                        {activePlayers.map((player) => (
+                          <div key={player.id} className="py-1 border-b border-slate-800 flex justify-between items-center">
+                            <span className="font-bold">{player.name}</span>
+                            {player.jerseyNumber && <span className="bg-slate-800 text-yellow-400 font-black px-1.5 py-0.5 rounded text-[10px] border border-slate-700">N° {player.jerseyNumber}</span>}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="border-t border-slate-800 pt-5 text-center space-y-2">
+                    <p className="text-xs font-black text-red-505">Confermare presenza il prima possibile. È gradita massima puntualità.</p>
+                    <p className="text-xs font-black uppercase text-white">💙❤️ Forza Sporting Murialdo 💙❤️</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* ================= MODAL EXPORT CARD HD ================= */}
+          {exportModal.isOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/95 backdrop-blur-sm overflow-y-auto">
+              <div className="bg-slate-900 border border-slate-800 w-full max-w-md rounded-2xl overflow-hidden shadow-2xl">
+                <div className="bg-slate-950 p-4 border-b border-slate-800 flex justify-between items-center">
+                  <h3 className="font-extrabold text-white">🏆 Immagine HD Pronta!</h3>
+                  <button onClick={() => setExportModal({ isOpen: false, imgData: '', teamName: '' })} className="p-1.5 text-slate-400 hover:text-white bg-slate-800 rounded-lg">
+                    <Icons.X className="w-5 h-5" />
+                  </button>
+                </div>
+                <div className="p-5 flex flex-col items-center gap-4">
+                  <div className="bg-sky-950 p-4 rounded-xl text-xs text-sky-200">
+                    <p className="font-black text-[10px] text-sky-400 uppercase tracking-widest mb-1">📱 Come salvare:</p>
+                    <p>Tieni premuto a lungo sull'immagine qui sotto e seleziona <strong>"Aggiungi a Foto"</strong> o salvala.</p>
+                  </div>
+                  <div className="border-4 border-slate-800 rounded-2xl overflow-hidden max-h-[380px] overflow-y-auto bg-slate-950 max-w-[280px]">
+                    <img src={exportModal.imgData} alt="Matchday HD" className="w-full h-auto" />
+                  </div>
+                </div>
+                <div className="bg-slate-955 p-4 border-t border-slate-800 flex justify-between">
+                  <button onClick={() => setExportModal({ isOpen: false, imgData: '', teamName: '' })} className="bg-slate-800 text-slate-300 font-bold px-4 py-2 rounded-xl text-xs">Chiudi</button>
+                  <a href={exportModal.imgData} download={`Matchday_${exportModal.teamName}.png`} className="bg-gradient-to-r from-blue-700 to-red-650 hover:from-blue-600 text-white font-black px-5 py-2 rounded-xl text-xs border border-yellow-400/20 shadow">Scarica</a>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ================= MODAL CONFERMA TERMINA CAMPIONATO ================= */}
+          {showTerminateModal && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-md">
+              <div className="bg-slate-900 border border-slate-800 w-full max-w-md rounded-2xl overflow-hidden shadow-2xl p-6">
+                <h3 className="text-lg font-black text-white flex items-center gap-2 mb-2">🏆 Sei sicuro di voler terminare il campionato?</h3>
+                <p className="text-xs text-slate-400 mb-6 leading-relaxed">
+                  Questa azione calcolerà i podi delle classifiche, dei marcatori e degli assistman sia per ciascun gruppo che in versione cumulativa, archiviandoli permanentemente nello storico. **Verrà inoltre registrato chi non è stato convocato in questa sessione** per aiutarti a bilanciare le rotazioni della rosa.
+                </p>
+                <div className="flex justify-end gap-3">
+                  <button onClick={() => setShowTerminateModal(false)} className="bg-slate-800 text-slate-300 font-bold px-4 py-2 rounded-xl text-xs">Annulla</button>
+                  <button onClick={terminateChampionship} className="bg-red-600 hover:bg-red-500 text-white font-black px-5 py-2 rounded-xl text-xs">Sì, Termina e Archivia</button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ================= MODAL CONFERMA ELIMINAZIONE HIST ================= */}
+          {deleteHistModal.isOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-955/90 backdrop-blur-md">
+              <div className="bg-slate-900 border border-slate-800 w-full max-w-sm rounded-2xl overflow-hidden shadow-2xl p-6">
+                <h3 className="text-base font-black text-white flex items-center gap-2 mb-2">⚠️ Rimuovere questo archivio?</h3>
+                <p className="text-xs text-slate-400 mb-6">L'operazione è irreversibile e i dati di questo podio storico verranno rimossi permanentemente.</p>
+                <div className="flex justify-end gap-3">
+                  <button onClick={() => setDeleteHistModal({ isOpen: false, histId: null })} className="bg-slate-800 text-slate-300 font-bold px-4 py-2 rounded-xl text-xs">Annulla</button>
+                  <button onClick={() => {
+                    updateCurrentChamp(c => ({ ...c, history: c.history.filter(h => h.id !== deleteHistModal.histId) }));
+                    setDeleteHistModal({ isOpen: false, histId: null });
+                    triggerNotification("Archivio storico rimosso con successo", "info");
+                  }} className="bg-red-600 hover:bg-red-500 text-white font-black px-5 py-2 rounded-xl text-xs">Sì, Elimina</button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ================= MODAL RINOMINA CAMPIONATO ================= */}
+          {showRenameModal && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-md">
+              <div className="bg-slate-900 border border-slate-800 w-full max-w-md rounded-2xl overflow-hidden shadow-2xl p-6">
+                <h3 className="text-lg font-black text-white mb-2">✏️ Rinomina Campionato</h3>
+                <input
+                  type="text"
+                  value={champNameInput}
+                  onChange={(e) => setChampNameInput(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5 text-sm mb-6 focus:outline-none focus:ring-1 focus:ring-yellow-400"
+                />
+                <div className="flex justify-end gap-3">
+                  <button onClick={() => setShowRenameModal(false)} className="bg-slate-800 text-slate-300 font-bold px-4 py-2 rounded-xl text-xs">Annulla</button>
+                  <button onClick={() => {
+                    if (champNameInput.trim()) {
+                      setChampionships(prev => prev.map(c => c.id === activeChampId ? { ...c, name: champNameInput.trim() } : c));
+                      triggerNotification("Campionato rinominato con successo!", "success");
+                      setShowRenameModal(false);
+                    }
+                  }} className="bg-blue-600 text-white font-black px-5 py-2 rounded-xl text-xs">Salva</button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ================= MODAL NUOVO CAMPIONATO ================= */}
+          {showAddChampModal && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-955/90 backdrop-blur-md">
+              <div className="bg-slate-900 border border-slate-800 w-full max-w-md rounded-2xl overflow-hidden shadow-2xl p-6">
+                <h3 className="text-lg font-black text-white mb-2">🏆 Nuovo Campionato</h3>
+                <input
+                  type="text"
+                  value={champNameInput}
+                  onChange={(e) => setChampNameInput(e.target.value)}
+                  placeholder="Es. Campionato Autunnale 2026"
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm mb-6 focus:outline-none"
+                />
+                <div className="flex justify-end gap-3">
+                  <button onClick={() => setShowAddChampModal(false)} className="bg-slate-800 text-slate-300 font-bold px-4 py-2 rounded-xl text-xs">Annulla</button>
+                  <button onClick={() => {
+                    if (!champNameInput.trim()) return;
+                    const copiedPlayers = masterPlayers.map(p => ({
+                      id: p.id,
+                      name: p.name,
+                      assignedTeam: null,
+                      lockedTeam: null,
+                      jerseyNumber: p.jerseyNumber || '',
+                      isCalledUp: true,
+                      calledUpCount: p.calledUpCount || 0,
+                      notCalledUpCount: p.notCalledUpCount || 0
+                    }));
+                    const newChampObj = {
+                      id: 'c_' + Date.now(),
+                      name: champNameInput.trim(),
+                      masterPlayers: copiedPlayers,
+                      teams: {
+                        team1: { name: 'Squadra Rossa', color: 'bg-red-600', textColor: 'text-red-400', borderColor: 'border-red-600', logistics: { teamsFacing: 'Squadra Rossa vs Avversario', matchDate: '', matchDayOfWeek: '', kickoffTime: '', pitchTime: '', murialdoTime: '', pitchAddress: '' } },
+                        team2: { name: 'Squadra Blu', color: 'bg-blue-600', textColor: 'text-blue-400', borderColor: 'border-blue-600', logistics: { teamsFacing: 'Squadra Blu vs Avversario', matchDate: '', matchDayOfWeek: '', kickoffTime: '', pitchTime: '', murialdoTime: '', pitchAddress: '' } }
+                      },
+                      matches: [
+                        { id: 1, name: 'Partita 1', ourTeamKey: 'team1', opponentName: 'F.C. Real', isHome: true, ourScore: 0, opponentScore: 0, status: 'Non Iniziata', elapsedSeconds: 0, isTimerRunning: false, currentPeriod: 1, periodScores: { 1: { us: 0, opp: 0 }, 2: { us: 0, opp: 0 }, 3: { us: 0, opp: 0 } }, events: [], convocatiIds: null, nonConvocatiIds: null },
+                        { id: 2, name: 'Partita 2', ourTeamKey: 'team2', opponentName: 'United Club', isHome: false, ourScore: 0, opponentScore: 0, status: 'Non Iniziata', elapsedSeconds: 0, isTimerRunning: false, currentPeriod: 1, periodScores: { 1: { us: 0, opp: 0 }, 2: { us: 0, opp: 0 }, 3: { us: 0, opp: 0 } }, events: [], convocatiIds: null, nonConvocatiIds: null }
+                      ],
+                      leagueMatches: { team1: [], team2: [] },
+                      history: []
+                    };
+                    setChampionships(prev => [...prev, newChampObj]);
+                    setActiveChampId(newChampObj.id);
+                    triggerNotification(`Creato: "${champNameInput.trim()}"`, "success");
+                    setShowAddChampModal(false);
+                  }} className="bg-blue-600 text-white font-black px-5 py-2 rounded-xl text-xs">Crea</button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ================= MODAL REGISTRAZIONE GOL ================= */}
+          {goalModal.isOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm">
+              <div className="bg-slate-900 border border-slate-800 w-full max-w-md rounded-2xl overflow-hidden shadow-2xl">
+                <div className="bg-slate-950 p-4 border-b border-slate-800 flex justify-between items-center">
+                  <h3 className="font-extrabold text-white">Registra Nuovo Goal</h3>
+                  <button onClick={() => setGoalModal(prev => ({ ...prev, isOpen: false }))} className="p-1.5 text-slate-400 hover:text-white bg-slate-800 rounded-lg">
+                    <Icons.X className="w-5 h-5" />
+                  </button>
+                </div>
+                <div className="p-5 space-y-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-400 mb-1.5">Marcatore</label>
+                    <select
+                      value={goalModal.scorerId}
+                      onChange={(e) => setGoalModal(prev => ({ ...prev, scorerId: e.target.value }))}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none"
+                    >
+                      <option value="">-- Seleziona Giocatore --</option>
+                      {(teamsWithPlayers[goalModal.scoringTeamKey]?.players || []).filter(p => p.isCalledUp !== false).map(p => (
+                        <option key={p.id} value={p.id}>{p.name} {p.jerseyNumber ? `(N° ${p.jerseyNumber})` : ''}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-400 mb-1.5">Assist-man (Opzionale)</label>
+                    <select
+                      value={goalModal.assistId}
+                      onChange={(e) => setGoalModal(prev => ({ ...prev, assistId: e.target.value }))}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none"
+                    >
+                      <option value="">Nessun Assist</option>
+                      {(teamsWithPlayers[goalModal.scoringTeamKey]?.players || []).filter(p => p.isCalledUp !== false).map(p => (
+                        <option key={p.id} value={p.id}>{p.name} {p.jerseyNumber ? `(N° ${p.jerseyNumber})` : ''}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-400 mb-1.5">Tempo</label>
+                      <select value={goalModal.period} onChange={(e) => setGoalModal(prev => ({ ...prev, period: parseInt(e.target.value, 10) }))} className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs text-white font-bold">
+                        <option value="1">1° Tempo</option>
+                        <option value="2">2° Tempo</option>
+                        <option value="3">3° Tempo</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-400 mb-1.5">Minuto</label>
+                      <input type="number" min="0" value={goalModal.minute} onChange={(e) => setGoalModal(prev => ({ ...prev, minute: e.target.value }))} className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs text-center font-bold text-white" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-400 mb-1.5">Secondo</label>
+                      <input type="number" min="0" max="59" value={goalModal.second} onChange={(e) => setGoalModal(prev => ({ ...prev, second: e.target.value }))} className="w-full bg-slate-955 border border-slate-800 rounded-xl px-3 py-2.5 text-xs text-center font-bold text-white" />
+                    </div>
+                  </div>
+                </div>
+                <div className="bg-slate-955 p-4 border-t border-slate-800 flex justify-end gap-2">
+                  <button onClick={() => setGoalModal(prev => ({ ...prev, isOpen: false }))} className="bg-slate-800 text-slate-300 font-bold px-4 py-2 rounded-xl text-xs">Annulla</button>
+                  <button onClick={submitGoal} className="bg-blue-600 text-white font-black px-4 py-2 rounded-xl text-xs">Conferma</button>
+                </div>
+              </div>
+            </div>
+          )}
+
+        </div>
+      );
+    }
+
+    // Renderizza l'app nel div id="root"
+    const container = document.getElementById('root');
+    const root = ReactDOM.createRoot(container);
+    root.render(<App />);
+  </script>
+</body>
+</html>
